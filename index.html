@@ -6,7 +6,7 @@
 <title>Mini App</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  /* WAP Mini App · Gói 5 · phiên bản 1.2 (tên hiển thị "Mini App"; nút báo cáo đóng app) · phong cách tối giản kiểu iOS */
+  /* WAP Mini App · Gói 5 · phiên bản 1.3 (phân quyền nhiều cấp: Việc giao team, Nhân sự; tên hiển thị "Mini App"; nút báo cáo đóng app) · phong cách tối giản kiểu iOS */
   :root {
     --bg: #f2f2f7; --card: #ffffff; --text: #000000; --sub: #8e8e93; --head: #6d6d72;
     --sep: #c6c6c8; --blue: #007aff; --red: #ff3b30; --orange: #ff9500; --green: #34c759; --purple: #af52de;
@@ -84,6 +84,7 @@
   .chips { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin: 0 16px 18px; }
   .chip { border: none; background: var(--card); border-radius: 10px; padding: 10px 4px; font-size: 14px; font-weight: 500; min-height: 44px; }
   .chip.on { background: var(--blue); color: #fff; }
+  .chips.two { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .toast { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); background: rgba(30,30,30,.92); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 30; max-width: 86%; text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
 </style>
@@ -149,28 +150,35 @@ const ICONS = {
   approvals: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
   projects: '<path d="M4 6h16M4 12h10M4 18h6"/>',
   compliance: '<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/>',
-  mine: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'
+  mine: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.6 3.6-5.5 6.5-5.5s5.5 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .8 3.2 2.5 3.8 5.2"/>',
+  more: '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>'
 };
-const TABS = [["home", "Tổng quan"], ["approvals", "Chờ duyệt"], ["projects", "Dự án"], ["compliance", "Nhắc nhở"], ["mine", "Của tôi"]];
+const TABS = [["home", "Tổng quan"], ["approvals", "Chờ duyệt"], ["projects", "Dự án"], ["compliance", "Nhắc nhở"], ["mine", "Của tôi"], ["more", "Thêm"]];
+const TABS_MGR = [["mine", "Việc của tôi"], ["team", "Việc giao team"]];
 function renderTabs() {
-  if (!S.me || !S.me.isAdmin) { $("tabs").innerHTML = ""; return; }
-  const pending = S.cache.home ? S.cache.home.stats.pending : 0;
-  $("tabs").innerHTML = '<nav class="tabbar">' + TABS.map(t =>
+  if (!S.me) { $("tabs").innerHTML = ""; return; }
+  const list = S.me.isAdmin ? TABS : (S.me.canTeam ? TABS_MGR : null);
+  if (!list) { $("tabs").innerHTML = ""; return; }
+  const badgeTab = S.me.isAdmin ? "approvals" : "team";
+  const pending = S.me.isAdmin ? (S.cache.home ? S.cache.home.stats.pending : 0) : (S.cache.team ? S.cache.team.stats.pending : 0);
+  $("tabs").innerHTML = '<nav class="tabbar">' + list.map(t =>
     '<button class="tb ' + (S.tab === t[0] ? 'on' : '') + '" onclick="goTab(\'' + t[0] + '\')">' +
-    (t[0] === "approvals" && pending ? '<span class="badge">' + pending + '</span>' : '') +
+    (t[0] === badgeTab && pending ? '<span class="badge">' + pending + '</span>' : '') +
     '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[t[0]] + '</svg>' + t[1] + '</button>').join("") + '</nav>';
 }
 
 /* ---------- Điều hướng ---------- */
-const LOADERS = { home: "home", approvals: "approvals", projects: "projects", compliance: "compliance", mine: "myTasks" };
-function goTab(tab) { tap(); S.tab = tab; S.stack = []; updateBack(); render(); load(tab); window.scrollTo(0, 0); }
+const LOADERS = { home: "home", approvals: "approvals", projects: "projects", compliance: "compliance", mine: "myTasks", team: "teamHome" };
+function goTab(tab) { tap(); S.tab = tab; S.stack = []; updateBack(); if (tab === "more" && !S.cache.more) S.cache.more = {}; render(); load(tab); window.scrollTo(0, 0); }
 async function load(tab) {
+  if (!LOADERS[tab]) return;
   try {
     const res = await api(LOADERS[tab]);
     if (!res.ok) { toast(res.message || "Lỗi tải dữ liệu"); return; }
     S.cache[tab] = res.data;
     if (S.tab === tab && !S.stack.length) render();
-    if (tab === "home") renderTabs();
+    if (tab === "home" || tab === "team") renderTabs();
   } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); }
 }
 function reload() { tap(); if (S.stack.length) { openDetail(S.stack[S.stack.length - 1], true); } else { load(S.tab); toast("Đang tải lại…"); } }
@@ -180,9 +188,9 @@ function updateBack() { try { S.stack.length ? tg.BackButton.show() : tg.BackBut
 
 async function openDetail(view, refresh) {
   if (!refresh) $("app").innerHTML = skeleton(view.title || "Chi tiết");
-  const action = view.type === "task" ? "taskDetail" : "projectDetail";
+  const action = { task: "taskDetail", project: "projectDetail", member: "memberTasks", staff: "staffList", perms: "permsGet" }[view.type];
   try {
-    const res = await api(action, { taskId: view.id });
+    const res = await api(action, view.type === "member" ? { userId: view.id } : { taskId: view.id });
     if (!res.ok) { toast(res.message || "Lỗi"); back(); return; }
     view.data = res.data;
     if (S.stack[S.stack.length - 1] === view) render();
@@ -192,49 +200,186 @@ async function openDetail(view, refresh) {
 function render() {
   renderTabs();
   const top = S.stack[S.stack.length - 1];
-  if (top) { if (top.data) $("app").innerHTML = top.type === "task" ? viewTask(top.data) : viewProject(top.data); return; }
+  if (top) {
+    if (top.data) $("app").innerHTML = { task: viewTask, project: viewProject, member: v => viewMember(v, top), staff: viewStaff, perms: viewPerms }[top.type](top.data);
+    return;
+  }
   const d = S.cache[S.tab];
-  const titles = { home: "Tổng quan", approvals: "Chờ duyệt", projects: "Dự án", compliance: "Nhắc nhở", mine: "Việc của tôi" };
+  const titles = { home: "Tổng quan", approvals: "Chờ duyệt", projects: "Dự án", compliance: "Nhắc nhở", mine: "Việc của tôi", team: "Việc giao team", more: "Thêm" };
   if (!d) { $("app").innerHTML = skeleton(titles[S.tab]); return; }
-  const fn = { home: viewHome, approvals: viewApprovals, projects: viewProjects, compliance: viewCompliance, mine: viewMine }[S.tab];
+  const fn = { home: viewHome, approvals: viewApprovals, projects: viewProjects, compliance: viewCompliance, mine: viewMine, team: viewTeam, more: viewMore }[S.tab];
   $("app").innerHTML = fn(d);
 }
 
-/* ---------- Việc của tôi ---------- */
-function viewMine(d) {
+/* ---------- Danh sách việc (của tôi / của 1 người trong team) ---------- */
+function taskList(d, key, title, owner, footer) {
   const c = d.counts;
-  if (!S.seg.mine) S.seg.mine = c.overdue ? "overdue" : c.today ? "today" : c.upcoming ? "upcoming" : c.pending ? "pending" : "overdue";
+  if (!S.seg[key]) S.seg[key] = c.overdue ? "overdue" : c.today ? "today" : c.upcoming ? "upcoming" : c.pending ? "pending" : "overdue";
   const parts = [];
   if (c.overdue) parts.push(c.overdue + " quá hạn");
   if (c.today) parts.push(c.today + " hôm nay");
   parts.push("cập nhật " + d.updated);
   const labels = { overdue: "Quá hạn", today: "Hôm nay", upcoming: "Sắp tới", pending: "Chờ duyệt" };
-  const k = S.seg.mine;
+  const k = S.seg[key];
   const list = d[k];
   let body = "";
   if (!list.length) {
     body = '<div class="empty">' + (k === "overdue" ? "Không có việc quá hạn 👍" : "Không có việc nào") + '</div>';
   } else {
     body = '<div class="hd">' + labels[k] + '</div><div class="grp">' + list.map(it =>
-      row({ title: it.title, sub: it.sub, extra: it.checkin ? '<div class="s orange">Chờ bạn trả lời báo cáo tiến độ</div>' : '', right: it.right, tone: it.tone, onclick: "push({type:'task',id:'" + it.id + "',title:'Chi tiết việc'})" }) +
-      ((k === "overdue" || k === "today") && it.link ? '<button class="lnk" onclick="openLink(\'' + esc(it.link) + '\', true)">Mở tin giao việc để báo cáo</button>' : '')
+      row({ title: it.title, sub: it.sub, extra: it.checkin ? '<div class="s orange">Chờ trả lời báo cáo tiến độ</div>' : '', right: it.right, tone: it.tone, onclick: "push({type:'task',id:'" + it.id + "',title:'Chi tiết việc'})" }) +
+      (owner && (k === "overdue" || k === "today") && it.link ? '<button class="lnk" onclick="openLink(\'' + esc(it.link) + '\', true)">Mở tin giao việc để báo cáo</button>' : '')
     ).join("") + '</div>';
   }
-  return navBar() + '<div class="lt">' + (S.me.isAdmin ? "Của tôi" : "Việc của tôi") + '</div><div class="subt">' + esc(parts.join(" · ")) + '</div>' +
-    seg("mine", Object.keys(labels).map(x => ({ k: x, label: labels[x] + (c[x] ? " " + c[x] : "") }))) + body +
-    '<div class="ft">Báo cáo hoàn thành bằng cách Reply tin giao việc trong nhóm. Chạm vào việc để xem chi tiết.</div>';
+  return navBar() + '<div class="lt">' + esc(title) + '</div><div class="subt">' + esc(parts.join(" · ")) + '</div>' +
+    seg(key, Object.keys(labels).map(x => ({ k: x, label: labels[x] + (c[x] ? " " + c[x] : "") }))) + body +
+    '<div class="ft">' + footer + '</div>';
+}
+
+/* ---------- Việc của tôi ---------- */
+function viewMine(d) {
+  return taskList(d, "mine", S.me.isAdmin ? "Của tôi" : "Việc của tôi", true, "Báo cáo hoàn thành bằng cách Reply tin giao việc trong nhóm. Chạm vào việc để xem chi tiết.");
+}
+
+/* ---------- Việc của 1 người trong team (chỉ xem) ---------- */
+function openMember(id) {
+  const m = ((S.cache.team || {}).team || []).find(x => x.id === id);
+  S.seg.mem = null;
+  push({ type: "member", id: id, title: m ? m.name : "Nhân viên" });
+}
+function viewMember(d, view) {
+  return taskList(d, "mem", view.title, false, "Chỉ xem. Chạm vào việc để xem chi tiết.");
+}
+
+/* ---------- Việc giao team (cấp quản lý) ---------- */
+function viewTeam(d) {
+  if (!S.seg.team) S.seg.team = d.stats.pending ? "pending" : "team";
+  let h = navBar() + '<div class="lt">Việc giao team</div><div class="subt">' + d.stats.members + ' người · ' + d.stats.overdue + ' quá hạn · cập nhật ' + esc(d.updated) + '</div>' +
+    seg("team", [{ k: "pending", label: "Chờ duyệt" + (d.stats.pending ? " " + d.stats.pending : "") }, { k: "team", label: "Đội" }]);
+  if (!d.stats.members) return h + '<div class="empty"><b>Chưa có ai trong nhánh</b>Nhờ Admin khai báo nhân viên của bạn trong mục Nhân sự.</div>';
+  if (S.seg.team === "pending") {
+    if (!d.pending.length) return h + '<div class="empty"><b>Không có báo cáo chờ duyệt</b>Việc của team bạn đã được xử lý hết.</div>';
+    return h + d.pending.map(a => {
+      const links = [];
+      if (a.taskLink) links.push('<button class="lnk" style="display:inline;width:auto;padding:0" onclick="openLink(\'' + esc(a.taskLink) + '\')">Tin giao việc</button>');
+      if (a.reportLink) links.push('<button class="lnk" style="display:inline;width:auto;padding:0" onclick="openLink(\'' + esc(a.reportLink) + '\')">Tin báo cáo (xem ảnh)</button>');
+      return '<div class="grp"><button class="cell" onclick="push({type:\'task\',id:\'' + a.id + '\',title:\'Chi tiết việc\'})"><div class="txt"><div class="t">' + esc(a.title) + '</div><div class="s">' + esc(a.name + (a.group ? " · " + a.group : "") + " · " + a.reportAt) + '</div></div>' + (a.waiting ? '<span class="r orange">Chờ ' + esc(a.waiting) + '</span>' : '') + chev() + '</button>' +
+        '<div class="blk">' + esc(a.message || "(không có chữ)") + '</div>' +
+        (links.length ? '<div class="blk" style="display:flex;gap:18px">' + links.join("") + '</div>' : '') + '</div>';
+    }).join("") + '<div class="ft">Hiện chỉ xem. Duyệt và từ chối báo cáo trên Mini App cho cấp quản lý sẽ mở ở đợt sau; trước mắt Admin duyệt.</div>';
+  }
+  return h + '<div class="hd">Đội của bạn</div><div class="grp">' + d.team.map(m =>
+    row({ title: m.name, sub: m.level + " · " + m.active + " việc đang làm" + (m.pending ? " · " + m.pending + " chờ duyệt" : ""), right: m.overdue ? m.overdue + " quá hạn" : (m.today ? m.today + " hôm nay" : ""), tone: m.overdue ? "red" : "orange", onclick: "openMember('" + m.id + "')" })
+  ).join("") + '</div>';
+}
+
+/* ---------- Admin: Thêm ---------- */
+function viewMore() {
+  return navBar('<span></span>') + '<div class="lt">Thêm</div><div class="subt">Quản trị</div><div class="grp">' +
+    row({ title: "Nhân sự và cấp bậc", sub: "Cấp, quản lý trực tiếp, mã nhân viên", onclick: "push({type:'staff',title:'Nhân sự'})" }) +
+    '</div><div class="ft">Các chức năng quản trị khác sẽ được thêm vào đây.</div>';
+}
+
+/* ---------- Admin: Nhân sự và cấp bậc ---------- */
+function viewStaff(d) {
+  const L = d.labels;
+  let h = navBar() + '<div class="lt">Nhân sự</div><div class="subt">' + d.users.length + ' người đang hoạt động</div>' +
+    '<div class="grp">' + row({ title: "Bảng quyền theo cấp", sub: "Cấp quản lý được làm gì", onclick: "push({type:'perms',title:'Bảng quyền'})" }) + '</div>' +
+    '<div class="hd">Cấp ' + esc(L.LV2) + '</div><div class="chips two"><button class="chip ' + (d.lv2Enabled ? 'on' : '') + '" onclick="setLv2(true)">Bật</button><button class="chip ' + (!d.lv2Enabled ? 'on' : '') + '" onclick="setLv2(false)">Tắt</button></div>' +
+    '<div class="ft" style="margin-top:-10px">Khi tắt, việc và duyệt của cấp dưới đi thẳng lên cấp kế tiếp đang bật.</div>';
+  ["LV2", "LV1", "STAFF"].forEach(lv => {
+    const list = d.users.filter(u => u.level === lv);
+    if (!list.length) return;
+    h += '<div class="hd">' + esc(L[lv]) + ' · ' + list.length + '</div><div class="grp">' + list.map(u =>
+      row({ title: u.name, sub: (u.managerName ? "Quản lý: " + u.managerName : "Chưa chọn quản lý (lên Admin)") + " · " + (u.userCode ? "mã " + u.userCode : "chưa có mã"), right: lv === "STAFF" ? "" : u.levelLabel, onclick: "openStaff('" + u.id + "')" })
+    ).join("") + '</div>';
+  });
+  return h + '<div class="ft">Chạm vào một người để đặt cấp, quản lý trực tiếp, mã nhân viên và mã nhân viên của lịch làm việc. Mỗi người có 1 quản lý trực tiếp.</div>';
+}
+async function setLv2(on) {
+  tap();
+  try {
+    const res = await api("levelSet", { enabled: on });
+    haptic(res.ok ? "success" : "error"); toast(res.message || "Không đổi được");
+    const top = S.stack[S.stack.length - 1];
+    if (res.ok && top && top.type === "staff") openDetail(top, true);
+  } catch (e) {}
+}
+
+/* ---------- Admin: Bảng quyền theo cấp ---------- */
+function viewPerms(d) {
+  let h = navBar() + '<div class="lt">Bảng quyền</div><div class="subt">Chạm để bật hoặc tắt. Admin luôn có đủ quyền.</div>';
+  ["LV2", "LV1"].forEach(lv => {
+    h += '<div class="hd">' + esc(d.labels[lv]) + '</div><div class="grp">' + d.catalog.map(p => {
+      const on = d.levels[lv].indexOf(p.key) >= 0;
+      return row({ title: p.label, right: on ? "Có" : "Không", tone: on ? "green" : "", onclick: "togglePerm('" + lv + "','" + p.key + "')" });
+    }).join("") + '</div>';
+  });
+  return h + '<div class="ft">Sổ nhắc nhở, Cài đặt, việc định kỳ, giao hàng loạt, việc hẹn giờ, Mimi chỉ Admin dùng. Thay đổi có hiệu lực ngay.</div>';
+}
+async function togglePerm(level, key) {
+  tap();
+  const top = S.stack[S.stack.length - 1];
+  if (!top || top.type !== "perms" || !top.data) return;
+  const cur = top.data.levels[level].slice();
+  const i = cur.indexOf(key);
+  if (i >= 0) cur.splice(i, 1); else cur.push(key);
+  top.data.levels[level] = cur;
+  render();
+  try {
+    const res = await api("permsSet", { level: level, perms: cur });
+    haptic(res.ok ? "success" : "error");
+    if (!res.ok) { toast(res.message || "Không lưu được"); openDetail(top, true); }
+  } catch (e) { openDetail(top, true); }
+}
+
+let SF = null;
+function openStaff(id) {
+  tap();
+  const top = S.stack[S.stack.length - 1];
+  const u = top && top.data ? top.data.users.find(x => x.id === id) : null;
+  if (!u) return;
+  SF = { id: id, name: u.name, level: u.level, managerId: u.managerId, userCode: u.userCode, maNv: u.maNv };
+  drawStaff();
+}
+function drawStaff() {
+  const d = S.stack[S.stack.length - 1].data;
+  if ($("sfCode")) { SF.userCode = $("sfCode").value; SF.maNv = $("sfMa").value; SF.managerId = $("sfMgr").value; }
+  const rank = { LV2: 2, LV1: 1, STAFF: 0 }[SF.level];
+  const opts = d.users.filter(x => x.id !== SF.id && x.rank > rank);
+  if (SF.managerId && !opts.some(x => x.id === SF.managerId)) SF.managerId = "";
+  $("layer").innerHTML = '<div class="ov" onclick="if(event.target===this)closeLayer()"><div class="sheet"><div class="grab"></div>' +
+    '<div class="sh">' + esc(SF.name) + '</div>' +
+    '<div class="hd">Cấp</div><div class="chips">' + ["LV2", "LV1", "STAFF"].map(lv => '<button class="chip ' + (SF.level === lv ? 'on' : '') + '" onclick="pickLevel(\'' + lv + '\')">' + esc(d.labels[lv]) + '</button>').join("") + '</div>' +
+    '<div class="hd">Quản lý trực tiếp</div><div class="grp"><select class="inp" id="sfMgr"><option value="">(Không chọn: lên thẳng Admin)</option>' +
+    opts.map(x => '<option value="' + esc(x.id) + '"' + (x.id === SF.managerId ? ' selected' : '') + '>' + esc(x.name + " · " + x.levelLabel) + '</option>').join("") + '</select></div>' +
+    '<div class="hd">Mã nhân viên (gõ người trong lệnh, không dấu)</div><div class="grp"><input class="inp" id="sfCode" placeholder="Ví dụ: HUY" autocapitalize="characters" value="' + esc(SF.userCode) + '"></div>' +
+    '<div class="hd">Mã nhân viên của lịch làm việc</div><div class="grp"><input class="inp" id="sfMa" placeholder="Có thể để trống" value="' + esc(SF.maNv) + '"></div>' +
+    '<div class="acts" style="padding:0 16px"><button class="btn plain" onclick="closeLayer()">Đóng</button><button class="btn pri" onclick="saveStaff()">Lưu</button></div>' +
+    '</div></div>';
+}
+function pickLevel(lv) { tap(); if ($("sfCode")) { SF.userCode = $("sfCode").value; SF.maNv = $("sfMa").value; SF.managerId = $("sfMgr").value; } SF.level = lv; drawStaff(); }
+async function saveStaff() {
+  const body = { userId: SF.id, level: SF.level, managerId: $("sfMgr").value, userCode: ($("sfCode").value || "").trim(), maNv: ($("sfMa").value || "").trim() };
+  closeLayer();
+  try {
+    const res = await api("staffUpdate", body);
+    haptic(res.ok ? "success" : "error"); toast(res.message || (res.ok ? "Đã lưu" : "Không lưu được"));
+    const top = S.stack[S.stack.length - 1];
+    if (res.ok && top && top.type === "staff") openDetail(top, true);
+  } catch (e) {}
 }
 
 /* ---------- Chi tiết việc ---------- */
 function viewTask(t) {
   const kv = (k, v, tone) => v ? '<div class="blk kv"><span>' + esc(k) + '</span><span class="' + (tone || '') + '">' + esc(v) + '</span></div>' : '';
   let h = navBar() + '<div class="lt md">' + esc(t.title) + '</div><div class="subt">' + esc(t.id) + ' · ' + esc(t.createdVia) + '</div>';
-  h += '<div class="grp">' + kv("Trạng thái", t.status, t.overdue ? "red" : "") + kv("Hạn hiện tại", t.deadline) + kv("Hạn gốc", t.original) + kv("Người nhận", S.me.isAdmin ? t.assignee : "") + kv("Nhóm", t.group) + kv("Giao lúc", t.createdAt) + kv("Bị từ chối", t.rejectCount ? t.rejectCount + " lần" : "") + (t.multiStep ? kv("Hạn hoàn tất dự án", t.projectDeadline) : "") + '</div>';
+  h += '<div class="grp">' + kv("Trạng thái", t.status, t.overdue ? "red" : "") + kv("Hạn hiện tại", t.deadline) + kv("Hạn gốc", t.original) + kv("Người nhận", t.mine ? "" : t.assignee) + kv("Nhóm", t.group) + kv("Giao lúc", t.createdAt) + kv("Bị từ chối", t.rejectCount ? t.rejectCount + " lần" : "") + (t.multiStep ? kv("Hạn hoàn tất dự án", t.projectDeadline) : "") + '</div>';
   if (t.description) h += '<div class="hd">Yêu cầu</div><div class="grp"><div class="blk">' + esc(t.description) + '</div></div>';
   if (t.reported) h += '<div class="hd">Báo cáo lúc ' + esc(t.reportAt) + '</div><div class="grp"><div class="blk">' + esc(t.reportMessage || "(không có chữ)") + '</div></div>';
   if (t.extension) h += '<div class="hd">Gia hạn</div><div class="grp"><div class="blk">' + esc(t.extension) + '</div></div>';
   if (t.log.length) h += '<div class="hd">Nhật ký tiến độ</div><div class="grp">' + t.log.map(l => '<div class="blk"><b>' + esc(l.head) + '</b>\n' + esc(l.body) + '</div>').join("") + '</div>';
-  if (t.link && !t.completed) h += '<button class="btn pri wide" onclick="openLink(\'' + esc(t.link) + '\', true)">Mở tin giao việc để báo cáo</button><div class="ft">Mini App sẽ đóng và mở đúng tin trong nhóm. Reply tin đó (kèm ảnh nếu cần) để báo cáo hoàn thành.</div>';
+  if (t.link && !t.completed && (t.mine || S.me.isAdmin)) h += '<button class="btn pri wide" onclick="openLink(\'' + esc(t.link) + '\', true)">Mở tin giao việc để báo cáo</button><div class="ft">Mini App sẽ đóng và mở đúng tin trong nhóm. Reply tin đó (kèm ảnh nếu cần) để báo cáo hoàn thành.</div>';
   else if (t.link) h += '<button class="btn plain wide" onclick="openLink(\'' + esc(t.link) + '\')">Xem tin giao việc</button>';
   return h;
 }
@@ -412,7 +557,7 @@ async function start() {
     S.tab = S.me.isAdmin ? "home" : "mine";
     S.cache[S.tab] = res.data;
     render();
-    if (S.me.isAdmin) { load("approvals"); }
+    if (S.me.isAdmin) { load("approvals"); } else if (S.me.canTeam) { load("team"); }
   } catch (e) { if (e.message !== "stop") fatal("Không kết nối được", "Kiểm tra mạng rồi đóng và mở lại Mini App."); }
 }
 start();
