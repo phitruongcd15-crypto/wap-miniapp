@@ -178,7 +178,7 @@ function goTab(tab) { tap(); S.tab = tab; S.stack = []; updateBack(); if (tab ==
 async function load(tab) {
   if (!LOADERS[tab]) return;
   try {
-    const res = await api(LOADERS[tab]);
+    const res = await api(LOADERS[tab], tab === "team" && S.supSel ? { sup: S.supSel } : undefined);
     if (!res.ok) { toast(res.message || "Lỗi tải dữ liệu"); return; }
     S.cache[tab] = res.data;
     if (S.tab === tab && !S.stack.length) render();
@@ -256,10 +256,20 @@ function viewMember(d, view) {
 }
 
 /* ---------- Việc giao team (cấp quản lý) ---------- */
+function supChips(d) {
+  if (!d.sups || !d.sups.length) return "";
+  const items = [{ id: "", name: "Tất cả" }].concat(d.sups);
+  return '<div style="display:flex;gap:8px;overflow-x:auto;padding:4px 16px 12px;margin:0 -16px">' + items.map(function (x) {
+    const on = (S.supSel || "") === x.id;
+    return '<button type="button" onclick="pickSup(\'' + x.id + '\')" style="flex:0 0 auto;border:1px solid ' + (on ? '#2563eb' : 'rgba(128,128,128,.35)') + ';background:' + (on ? '#2563eb' : 'transparent') + ';color:' + (on ? '#fff' : 'inherit') + ';padding:7px 14px;border-radius:999px;font-size:14px;font-weight:600">' + esc(x.name) + '</button>';
+  }).join("") + '</div>';
+}
+function pickSup(id) { tap(); S.supSel = id; S.seg.team = ""; load("team"); }
 function viewTeam(d) {
   if (!S.seg.team) S.seg.team = d.stats.pending ? "pending" : "team";
   let h = navBar() + '<div class="lt">Việc giao team</div><div class="subt">' + d.stats.members + ' người · ' + d.stats.overdue + ' quá hạn · cập nhật ' + esc(d.updated) + '</div>' +
     (canAssign() && d.stats.members ? '<div class="grp">' + row({ title: "＋ Giao việc", sub: "Giao cho người trong nhánh của bạn", onclick: "openAssign()" }) + '</div>' : '') +
+    supChips(d) +
     seg("team", [{ k: "pending", label: "Chờ duyệt" + (d.stats.pending ? " " + d.stats.pending : "") }, { k: "team", label: "Đội" }]);
   if (!d.stats.members) return h + '<div class="empty"><b>Chưa có ai trong nhánh</b>Nhờ Admin khai báo nhân viên của bạn trong mục Nhân sự.</div>';
   if (S.seg.team === "pending") {
