@@ -91,6 +91,19 @@
   .chips.two { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .toast { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); background: rgba(30,30,30,.92); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 30; max-width: 86%; text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
+
+  /* Lịch làm việc */
+  .sch { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
+  .sch th { font-weight: 500; color: var(--sub); padding: 4px 0; line-height: 1.2; }
+  .sch th.td { color: var(--blue); }
+  .sch td { padding: 2px 1px; text-align: center; line-height: 1.25; }
+  .sch td.nm { text-align: left; font-size: 12px; padding-left: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+  .sch tr.me td.nm { color: var(--red); font-weight: 600; }
+  .sch td.cc { cursor: pointer; }
+  .sch td.cc > div { border-radius: 5px; padding: 3px 0; min-height: 34px; display: flex; flex-direction: column; justify-content: center; }
+  .sch td.cc.today { background: rgba(0,122,255,.12); }
+  .sch tr.me td.cc > div { outline: 1.5px solid var(--red); outline-offset: -1.5px; }
+  .sch tr.blk td { text-align: left; font-size: 11px; color: var(--sub); padding: 8px 6px 2px; font-weight: 500; }
 </style>
 </head>
 <body>
@@ -159,10 +172,12 @@ const ICONS = {
   more: '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>'
 };
 const TABS = [["home", "Tổng quan"], ["approvals", "Chờ duyệt"], ["projects", "Dự án"], ["compliance", "Nhắc nhở"], ["mine", "Của tôi"], ["more", "Thêm"]];
-const TABS_MGR = [["mine", "Việc của tôi"], ["team", "Việc giao team"]];
+const TABS_MGR = [["mine", "Việc của tôi"], ["team", "Việc giao team"], ["schedule", "Lịch làm"]];
+const TABS_STAFF = [["mine", "Việc của tôi"], ["schedule", "Lịch làm"]];
+ICONS.schedule = '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>';
 function renderTabs() {
   if (!S.me) { $("tabs").innerHTML = ""; return; }
-  const list = S.me.isAdmin ? TABS : (S.me.canTeam ? TABS_MGR : null);
+  const list = S.me.isAdmin ? TABS : (S.me.canTeam ? TABS_MGR : TABS_STAFF);
   if (!list) { $("tabs").innerHTML = ""; return; }
   const badgeTab = S.me.isAdmin ? "approvals" : "team";
   const pending = S.me.isAdmin ? (S.cache.home ? S.cache.home.stats.pending : 0) : (S.cache.team ? S.cache.team.stats.pending : 0);
@@ -173,12 +188,12 @@ function renderTabs() {
 }
 
 /* ---------- Điều hướng ---------- */
-const LOADERS = { home: "home", approvals: "approvals", projects: "projects", compliance: "compliance", mine: "myTasks", team: "teamHome" };
+const LOADERS = { home: "home", approvals: "approvals", projects: "projects", compliance: "compliance", mine: "myTasks", team: "teamHome", schedule: "schedule" };
 function goTab(tab) { tap(); S.tab = tab; S.stack = []; updateBack(); if (tab === "more" && !S.cache.more) S.cache.more = {}; render(); load(tab); window.scrollTo(0, 0); }
 async function load(tab) {
   if (!LOADERS[tab]) return;
   try {
-    const res = await api(LOADERS[tab], tab === "team" && S.supSel ? { sup: S.supSel } : undefined);
+    const res = await api(LOADERS[tab], tab === "team" && S.supSel ? { sup: S.supSel } : (tab === "schedule" ? { week: S.schWeek || "" } : undefined));
     if (!res.ok) { toast(res.message || "Lỗi tải dữ liệu"); return; }
     S.cache[tab] = res.data;
     if (S.tab === tab && !S.stack.length) render();
@@ -192,9 +207,9 @@ function updateBack() { try { S.stack.length ? tg.BackButton.show() : tg.BackBut
 
 async function openDetail(view, refresh) {
   if (!refresh) $("app").innerHTML = skeleton(view.title || "Chi tiết");
-  const action = { task: "taskDetail", project: "projectDetail", member: "memberTasks", staff: "staffList", perms: "permsGet", assign: "assignInit" }[view.type];
+  const action = { task: "taskDetail", project: "projectDetail", member: "memberTasks", staff: "staffList", perms: "permsGet", assign: "assignInit", schedule: "schedule" }[view.type];
   try {
-    const res = await api(action, view.type === "member" ? { userId: view.id } : { taskId: view.id });
+    const res = await api(action, view.type === "member" ? { userId: view.id } : (view.type === "schedule" ? { week: S.schWeek || "" } : { taskId: view.id }));
     if (!res.ok) { toast(res.message || "Lỗi"); back(); return; }
     view.data = res.data;
     if (S.stack[S.stack.length - 1] === view) render();
@@ -205,13 +220,13 @@ function render() {
   renderTabs();
   const top = S.stack[S.stack.length - 1];
   if (top) {
-    if (top.data) $("app").innerHTML = { task: viewTask, project: viewProject, member: v => viewMember(v, top), staff: viewStaff, perms: viewPerms, assign: viewAssign }[top.type](top.data);
+    if (top.data) $("app").innerHTML = { task: viewTask, project: viewProject, member: v => viewMember(v, top), staff: viewStaff, perms: viewPerms, assign: viewAssign, schedule: viewSchedule }[top.type](top.data);
     return;
   }
   const d = S.cache[S.tab];
-  const titles = { home: "Tổng quan", approvals: "Chờ duyệt", projects: "Dự án", compliance: "Nhắc nhở", mine: "Việc của tôi", team: "Việc giao team", more: "Thêm" };
+  const titles = { home: "Tổng quan", approvals: "Chờ duyệt", projects: "Dự án", compliance: "Nhắc nhở", mine: "Việc của tôi", team: "Việc giao team", more: "Thêm", schedule: "Lịch làm" };
   if (!d) { $("app").innerHTML = skeleton(titles[S.tab]); return; }
-  const fn = { home: viewHome, approvals: viewApprovals, projects: viewProjects, compliance: viewCompliance, mine: viewMine, team: viewTeam, more: viewMore }[S.tab];
+  const fn = { home: viewHome, approvals: viewApprovals, projects: viewProjects, compliance: viewCompliance, mine: viewMine, team: viewTeam, more: viewMore, schedule: viewSchedule }[S.tab];
   $("app").innerHTML = fn(d);
 }
 
@@ -287,9 +302,94 @@ function viewTeam(d) {
 }
 
 /* ---------- Admin: Thêm ---------- */
+/* ---------- Lịch làm việc ---------- */
+let SCH = { group: "", block: "", week: "" };
+const SCH_DAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+function schTimes(c) { return String(c || "").match(/\d{1,2}:\d{2}/g) || []; }
+function schParse(code) {
+  const c = String(code || "").trim();
+  if (!c) return ["", "", ""];
+  const U = c.toUpperCase();
+  const t = schTimes(c);
+  if (U === "OFF") return ["OFF", "", ""];
+  if (/^TBCH/.test(U) && t.length >= 2) return ["TBCH", t[0], t[1]];
+  if (/GÃY/.test(U) && t.length >= 2) return [t[0], "gãy", t[t.length - 1]];
+  if (/PHÉP/.test(U) && t.length >= 1) return [t[0], "½ phép", t[1] || ""];
+  if (/^NGHỈ/.test(U)) return [c.charAt(0).toUpperCase() + c.slice(1).toLowerCase(), "", ""];
+  if (t.length >= 2) return [t[0], "", t[1]];
+  return [c.slice(0, 10), "", ""];
+}
+function schCellHtml(d, code) {
+  const p = schParse(code);
+  const sh = (d.shifts && d.shifts[code]) || null;
+  const bg = sh && sh.c ? sh.c : (p[0] === "OFF" ? "#ededed" : "var(--fill)");
+  const fg = sh && sh.f ? sh.f : "#1f1f1f";
+  return '<div style="background:' + esc(bg) + ';color:' + esc(fg) + ';' + (sh && sh.b ? 'font-weight:600;' : '') + '">' + p.filter(function (x) { return x; }).map(esc).join("<br>") + '</div>';
+}
+function schDate(week, i) { const x = new Date(week + "T12:00:00"); x.setDate(x.getDate() + i); return x; }
+function schLabelDay(week, i) { const x = schDate(week, i); return x.getDate() + "/" + (x.getMonth() + 1); }
+function viewSchedule(d) {
+  const top = S.stack[S.stack.length - 1];
+  const nav = top ? navBar() : "";
+  let h = nav + '<div class="lt">Lịch làm</div>';
+  if (!d.linked) return h + '<div class="empty"><b>Chưa có lịch</b>' + esc(d.message || "") + '</div>';
+  const wi = d.weeks.findIndex(function (w) { return w.week === d.week; });
+  h += '<div class="chips three" style="align-items:center"><button class="chip" onclick="schGo(\'' + (wi > 0 ? d.weeks[wi - 1].week : "") + '\')" ' + (wi > 0 ? "" : 'style="opacity:.35"') + '>‹</button>' +
+    '<button class="chip on" onclick="schGo(\'' + esc(d.current) + '\')">' + esc(d.weeks[wi] ? d.weeks[wi].label : d.week) + '</button>' +
+    '<button class="chip" onclick="schGo(\'' + (wi < d.weeks.length - 1 ? d.weeks[wi + 1].week : "") + '\')" ' + (wi < d.weeks.length - 1 ? "" : 'style="opacity:.35"') + '>›</button></div>';
+  if (!d.groups.length) return h + '<div class="empty"><b>Chưa có lịch chốt</b>Tuần này chưa có lịch của nhóm bạn.</div>';
+  let gi = d.groups.findIndex(function (g) { return g.code === SCH.group; });
+  if (gi < 0) { gi = Math.max(0, d.groups.findIndex(function (g) { return g.mine; })); SCH.group = d.groups[gi].code; SCH.block = d.groups[gi].myBlock || ""; }
+  const g = d.groups[gi];
+  if (d.groups.length > 1) h += '<div class="chips">' + d.groups.map(function (x) { return '<button class="chip ' + (x.code === g.code ? 'on' : '') + '" onclick="schPickGroup(\'' + esc(x.code) + '\')">' + esc(x.name) + '</button>'; }).join("") + '</div>';
+  if (g.blocks.length > 1) h += '<div class="chips"><button class="chip ' + (!SCH.block ? 'on' : '') + '" onclick="schPickBlock(\'\')">Cả quầy</button>' + g.blocks.map(function (b, i) { return '<button class="chip ' + (SCH.block === b ? 'on' : '') + '" onclick="schPickBlock(' + i + ')">' + esc(b) + '</button>'; }).join("") + '</div>';
+  if (!g.hasData) return h + '<div class="empty"><b>Chưa có lịch chốt</b>Nhóm này chưa có lịch cho tuần này.</div>';
+  const rows = g.rows.map(function (r, i) { return { r: r, i: i }; }).filter(function (x) { return !SCH.block || x.r.block === SCH.block || x.r.me; });
+  let t = '<table class="sch"><colgroup><col style="width:64px">' + '<col>'.repeat(7) + '</colgroup><tr><th></th>' +
+    SCH_DAYS.map(function (n, i) { return '<th class="' + (i === d.todayIdx ? 'td' : '') + '">' + n + '<br>' + schLabelDay(d.week, i) + '</th>'; }).join("") + '</tr>';
+  let lastBlock = null;
+  rows.forEach(function (x) {
+    if (!SCH.block && g.blocks.length > 1 && x.r.block !== lastBlock && !x.r.me) { lastBlock = x.r.block; t += '<tr class="blk"><td colspan="8">' + esc(x.r.block || "Khác") + '</td></tr>'; }
+    t += '<tr class="' + (x.r.me ? 'me' : '') + '"><td class="nm" onclick="schPerson(' + gi + ',' + x.i + ')">' + esc(x.r.short) + '</td>' +
+      x.r.days.map(function (c, di) { return '<td class="cc ' + (di === d.todayIdx ? 'today' : '') + '" onclick="schCell(' + gi + ',' + x.i + ',' + di + ')">' + schCellHtml(d, c) + '</td>'; }).join("") + '</tr>';
+  });
+  t += '</table>';
+  return h + '<div class="grp" style="padding:4px 0">' + t + '</div><div class="ft">Chạm ô xem đủ ca, chạm tên xem lịch 7 ngày. Cột xanh là hôm nay.</div>';
+}
+function schData() { const top = S.stack[S.stack.length - 1]; return top && top.type === "schedule" ? top.data : S.cache.schedule; }
+function schPickGroup(code) { tap(); const d = schData(); const g = d.groups.find(function (x) { return x.code === code; }); SCH.group = code; SCH.block = g && g.mine ? (g.myBlock || "") : ""; render(); }
+function schPickBlock(i) { tap(); const d = schData(); const g = d.groups.find(function (x) { return x.code === SCH.group; }); SCH.block = i === "" ? "" : (g.blocks[i] || ""); render(); }
+async function schGo(week) {
+  if (!week) return;
+  tap();
+  S.schWeek = week;
+  try {
+    const res = await api("schedule", { week: week });
+    if (!res.ok) { toast(res.message || "Lỗi tải lịch"); return; }
+    const top = S.stack[S.stack.length - 1];
+    if (top && top.type === "schedule") top.data = res.data; else S.cache.schedule = res.data;
+    render();
+  } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); }
+}
+function schSheet(title, body) {
+  $("layer").innerHTML = '<div class="ov" onclick="if(event.target===this)closeLayer()"><div class="sheet"><div class="grab"></div><div class="sh">' + title + '</div>' + body + '<div class="grp"><button class="btn plain wide" onclick="closeLayer()">Đóng</button></div></div></div>';
+}
+function schCell(gi, ri, di) {
+  tap();
+  const d = schData(); const r = d.groups[gi].rows[ri]; const code = r.days[di];
+  const sh = (d.shifts && d.shifts[code]) || {};
+  schSheet(esc(r.name), '<div class="grp"><div class="blk kv"><span>Ngày</span><span>' + SCH_DAYS[di] + ' ' + schLabelDay(d.week, di) + '</span></div><div class="blk kv"><span>Ca</span><span>' + esc(code || "Chưa xếp") + '</span></div>' + (sh.n ? '<div class="blk kv"><span>Ghi chú</span><span>' + esc(sh.n) + '</span></div>' : '') + (r.block ? '<div class="blk kv"><span>Khối</span><span>' + esc(r.block) + '</span></div>' : '') + '</div>');
+}
+function schPerson(gi, ri) {
+  tap();
+  const d = schData(); const r = d.groups[gi].rows[ri];
+  schSheet(esc(r.name), '<div class="grp">' + r.days.map(function (c, di) { return '<div class="blk kv"><span>' + SCH_DAYS[di] + ' ' + schLabelDay(d.week, di) + '</span><span>' + esc(c || "Chưa xếp") + '</span></div>'; }).join("") + '</div>');
+}
+
 function viewMore() {
   return navBar('<span></span>') + '<div class="lt">Thêm</div><div class="subt">Quản trị</div><div class="grp">' +
     row({ title: "＋ Giao việc", sub: "Giao việc cho nhân viên", onclick: "openAssign()" }) +
+    row({ title: "Lịch làm việc", sub: "Lịch chốt của các nhóm", onclick: "push({type:'schedule',title:'Lịch làm'})" }) +
     row({ title: "Nhân sự và cấp bậc", sub: "Cấp, quản lý trực tiếp, mã nhân viên", onclick: "push({type:'staff',title:'Nhân sự'})" }) +
     '</div><div class="ft">Các chức năng quản trị khác sẽ được thêm vào đây.</div>';
 }
@@ -404,15 +504,40 @@ function syncAssign() {
   if ($("asPd")) AS.pd = $("asPd").value;
 }
 function asData() { return S.stack[S.stack.length - 1].data; }
+function asKids(d, id) { return d.people.filter(function (p) { return p.managerId === id && p.id !== id && p.id !== d.selfId; }); }
+function asTop(d) {
+  const ids = {};
+  d.people.forEach(function (p) { ids[p.id] = 1; });
+  return d.people.filter(function (p) { return !p.managerId || p.managerId === d.selfId || !ids[p.managerId]; });
+}
+function asRow(d, p) {
+  const kids = asKids(d, p.id).length;
+  const on = AS.ids.indexOf(p.id) >= 0;
+  const more = kids ? '<button class="chip" onclick="asOpen(\'' + esc(p.id) + '\')" aria-label="Xem nhóm ' + esc(p.name) + '">⋯ ' + kids + '</button>' : '';
+  if (!p.ready) return '<div class="cell"><div class="txt"><div class="t" style="color:var(--sub)">' + esc(p.name) + '</div><div class="s">Chưa kết nối Telegram, chưa giao được</div></div>' + more + '</div>';
+  return '<div class="cell"><div class="txt" style="cursor:pointer" onclick="togglePerson(\'' + esc(p.id) + '\')"><div class="t">' + esc(p.name) + '</div><div class="s">' + esc(p.levelLabel) + (kids ? ' · ' + kids + ' người' : '') + '</div></div>' + (on ? '<span class="r blue">✓</span>' : '') + more + '</div>';
+}
 function assignPeopleHtml(d) {
-  const q = (AS.q || "").trim().toLowerCase();
-  const list = d.people.filter(p => !q || p.name.toLowerCase().indexOf(q) >= 0);
-  if (!list.length) return '<div class="blk" style="color:var(--sub)">' + (d.people.length ? "Không có người phù hợp" : "Chưa có ai trong nhánh của bạn") + '</div>';
-  return list.map(p => {
-    if (!p.ready) return '<div class="cell"><div class="txt"><div class="t" style="color:var(--sub)">' + esc(p.name) + '</div><div class="s">Chưa kết nối Telegram, chưa giao được</div></div></div>';
-    const on = AS.ids.indexOf(p.id) >= 0;
-    return '<button class="cell" onclick="togglePerson(\'' + esc(p.id) + '\')"><div class="txt"><div class="t">' + esc(p.name) + '</div><div class="s">' + esc(p.levelLabel) + '</div></div>' + (on ? '<span class="r blue">✓</span>' : '') + '</button>';
-  }).join("");
+  const Q = (AS.q || "").trim().toLowerCase();
+  let list, head = "";
+  if (Q) list = d.people.filter(function (p) { return p.name.toLowerCase().indexOf(Q) >= 0; });
+  else if (AS.parent) {
+    const par = d.people.find(function (p) { return p.id === AS.parent; });
+    head = '<button class="cell" onclick="asUp()"><div class="txt"><div class="t">← Nhóm ' + esc(par ? par.name : "") + '</div><div class="s">' + asKids(d, AS.parent).length + ' người</div></div></button>';
+    list = (par ? [par] : []).concat(asKids(d, AS.parent));
+  } else list = asTop(d);
+  if (!list.length) return head + '<div class="blk" style="color:var(--sub)">' + (d.people.length ? "Không có người phù hợp" : "Chưa có ai trong nhánh của bạn") + '</div>';
+  return head + list.map(function (p) { return asRow(d, p); }).join("");
+}
+function asOpen(id) { tap(); syncAssign(); AS.parent = id; AS.q = ""; render(); }
+function asUp() {
+  tap(); syncAssign();
+  const d = asData();
+  const par = d.people.find(function (p) { return p.id === AS.parent; });
+  const up = par ? d.people.find(function (p) { return p.id === par.managerId; }) : null;
+  AS.parent = up && up.id !== d.selfId ? up.id : "";
+  AS.q = "";
+  render();
 }
 function drawAsList() { if ($("asList")) $("asList").innerHTML = assignPeopleHtml(asData()); }
 function togglePerson(id) {
