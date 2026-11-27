@@ -522,6 +522,13 @@ function viewTask(t) {
   if (t.reported) h += '<div class="hd">Báo cáo lúc ' + esc(t.reportAt) + '</div><div class="grp"><div class="blk">' + esc(t.reportMessage || "(không có chữ)") + '</div></div>' + (t.reportLink ? '<button class="btn plain wide" onclick="openLink(\'' + esc(t.reportLink) + '\')">Mở tin báo cáo (xem ảnh)</button>' : '');
   if (t.extension) h += '<div class="hd">Gia hạn</div><div class="grp"><div class="blk">' + esc(t.extension) + '</div></div>';
   if (t.log.length) h += '<div class="hd">Nhật ký tiến độ</div><div class="grp">' + t.log.map(l => '<div class="blk"><b>' + esc(l.head) + '</b>\n' + esc(l.body) + '</div>').join("") + '</div>';
+  if (!t.mine && !t.completed && teamCan("extend", "completeDirect", "nudge")) {
+    h += '<div class="hd">Quản lý việc</div><div class="grp">';
+    if (!t.reported && teamCan("extend")) h += '<button class="cell" onclick="openExtend(\'' + esc(t.id) + '\')"><div class="txt"><div class="t">Gia hạn</div></div></button>';
+    if (!t.reported && teamCan("completeDirect")) h += '<button class="cell" onclick="openCompleteDirect(\'' + esc(t.id) + '\')"><div class="txt"><div class="t">Hoàn thành trực tiếp</div></div></button>';
+    if (!t.reported && teamCan("nudge")) h += '<button class="cell" onclick="teamNudge(\'' + esc(t.id) + '\')"><div class="txt"><div class="t">Nhắc việc</div></div></button>';
+    h += '</div>';
+  }
   if (t.link && !t.completed && (t.mine || S.me.isAdmin)) h += '<button class="btn pri wide" onclick="openLink(\'' + esc(t.link) + '\', true)">Mở tin giao việc để báo cáo</button><div class="ft">Mini App sẽ đóng và mở đúng tin trong nhóm. Reply tin đó (kèm ảnh nếu cần) để báo cáo hoàn thành.</div>';
   else if (t.link) h += '<button class="btn plain wide" onclick="openLink(\'' + esc(t.link) + '\')">Xem tin giao việc</button>';
   return h;
@@ -609,6 +616,70 @@ function submitReject() {
   closeLayer();
   review("reject", id, { reason: reason, choice: choice });
 }
+/* ---------- Quản lý việc trong nhánh: Gia hạn / Hoàn thành trực tiếp / Nhắc việc ---------- */
+function teamCan() {
+  if (!S.me) return false;
+  if (S.me.isAdmin) return true;
+  const p = S.me.perms || [];
+  for (let i = 0; i < arguments.length; i++) { if (p.indexOf(arguments[i]) >= 0) return true; }
+  return false;
+}
+let EX = null;
+async function openExtend(id) {
+  tap();
+  EX = { id: id, choice: null, options: [] };
+  $("layer").innerHTML = '<div class="ov" onclick="if(event.target===this)closeLayer()"><div class="sheet"><div class="grab"></div><div class="sh">Gia hạn</div><div class="grp"><div class="cell"><div class="txt"><div class="sk" style="width:60%"></div></div></div></div></div></div>';
+  try {
+    const res = await api("extOptions", { taskId: id });
+    if (!res.ok) { closeLayer(); toast(res.message); return; }
+    EX.options = res.options; EX.minAt = res.minAt; EX.deadline = res.deadline; EX.title = res.title;
+    drawExtend();
+  } catch (e) { closeLayer(); }
+}
+function drawExtend() {
+  const cur = EX.choice;
+  $("layer").innerHTML = '<div class="ov" onclick="if(event.target===this)closeLayer()"><div class="sheet"><div class="grab"></div>' +
+    '<div class="sh">Gia hạn · ' + esc(EX.title) + '</div>' +
+    '<div class="hd">Hạn mới · hạn hiện tại ' + esc(EX.deadline) + '</div>' +
+    '<div class="chips">' + EX.options.map(o => '<button class="chip ' + (cur && cur.code === o.code ? 'on' : '') + '" onclick="pickEx(\'' + o.code + '\')">' + esc(o.label) + '</button>').join("") + '</div>' +
+    '<div class="grp"><div class="cell"><div class="txt"><div class="t">Chọn giờ khác</div></div><input type="datetime-local" id="exAt" min="' + esc(EX.minAt) + '" value="' + esc(cur && cur.at ? cur.at : "") + '" onchange="pickExAt(this.value)" style="border:none;background:none;color:var(--blue);font:inherit;font-size:15px"></div></div>' +
+    '<div class="grp"><button class="btn pri wide" onclick="submitExtend()">Gia hạn</button></div>' +
+    '</div></div>';
+}
+function pickEx(code) { tap(); EX.choice = { code: code }; drawExtend(); }
+function pickExAt(v) { if (v) { EX.choice = { at: v }; drawExtend(); } }
+function submitExtend() {
+  if (!EX.choice) { toast("Vui lòng chọn hạn mới"); return; }
+  const id = EX.id, choice = EX.choice;
+  closeLayer();
+  teamAct("extend", id, { choice: choice });
+}
+function openCompleteDirect(id) {
+  tap();
+  $("layer").innerHTML = '<div class="ov" onclick="if(event.target===this)closeLayer()"><div class="sheet"><div class="grab"></div>' +
+    '<div class="sh">Hoàn thành trực tiếp</div>' +
+    '<div class="hd">Ghi chú (không bắt buộc)</div><div class="grp"><input class="inp" id="cdNote" placeholder="Ví dụ: Đã kiểm tra tại chỗ"></div>' +
+    '<div class="grp"><button class="btn pri wide" onclick="submitCompleteDirect(\'' + esc(id) + '\')">Xác nhận hoàn thành</button></div>' +
+    '</div></div>';
+}
+function submitCompleteDirect(id) {
+  const note = ($("cdNote").value || "").trim();
+  closeLayer();
+  teamAct("completeDirect", id, { note: note });
+}
+function teamNudge(id) { tap(); teamAct("nudge", id, {}); }
+async function teamAct(kind, id, params) {
+  try {
+    const res = await api(kind, Object.assign({ taskId: id }, params || {}));
+    haptic(res.ok ? "success" : "error");
+    toast(res.message || (res.ok ? "Đã xong" : "Không thực hiện được"));
+    if (res.ok && kind !== "nudge") {
+      S.stack.pop(); updateBack(); render();
+      if (S.me.isAdmin) { load("home"); load("approvals"); } else { load("team"); }
+    }
+  } catch (e) { if (e.message !== "stop") toast("Lỗi kết nối"); }
+}
+
 function closeLayer() { $("layer").innerHTML = ""; }
 
 /* ---------- Admin: Dự án ---------- */
