@@ -268,10 +268,8 @@ function viewTeam(d) {
       const links = [];
       if (a.taskLink) links.push('<button class="lnk" style="display:inline;width:auto;padding:0" onclick="openLink(\'' + esc(a.taskLink) + '\')">Tin giao việc</button>');
       if (a.reportLink) links.push('<button class="lnk" style="display:inline;width:auto;padding:0" onclick="openLink(\'' + esc(a.reportLink) + '\')">Tin báo cáo (xem ảnh)</button>');
-      return '<div class="grp"><button class="cell" onclick="push({type:\'task\',id:\'' + a.id + '\',title:\'Chi tiết việc\'})"><div class="txt"><div class="t">' + esc(a.title) + '</div><div class="s">' + esc(a.name + (a.group ? " · " + a.group : "") + " · " + a.reportAt) + '</div></div>' + (a.waiting ? '<span class="r orange">Chờ ' + esc(a.waiting) + '</span>' : '') + chev() + '</button>' +
-        '<div class="blk">' + esc(a.message || "(không có chữ)") + '</div>' +
-        (links.length ? '<div class="blk" style="display:flex;gap:18px">' + links.join("") + '</div>' : '') + '</div>';
-    }).join("") + '<div class="ft">Hiện chỉ xem. Duyệt và từ chối báo cáo trên Mini App cho cấp quản lý sẽ mở ở đợt sau; trước mắt Admin duyệt.</div>';
+      return '<div class="grp"><button class="cell" onclick="push({type:\'task\',id:\'' + a.id + '\',title:\'Chi tiết việc\'})"><div class="txt"><div class="t">' + esc(a.title) + '</div><div class="s">' + esc(a.name + (a.group ? " · " + a.group : "") + " · " + a.reportAt) + '</div></div>' + (a.waiting ? '<span class="r orange">Chờ ' + esc(a.waiting) + '</span>' : '') + chev() + '</button>' + '<div class="blk">' + esc(a.message || "(không có chữ)") + '</div>' + (links.length ? '<div class="blk" style="display:flex;gap:18px">' + links.join("") + '</div>' : '') + (canReview() ? '<div class="acts"><button class="btn ok" onclick="approve(\'' + a.id + '\')">Duyệt</button><button class="btn no" onclick="openReject(\'' + a.id + '\')">Từ chối</button><button class="btn plain" onclick="undoReport(\'' + a.id + '\')">Không phải BC</button></div>' : '') + '</div>';
+    }).join("") + (canReview() ? '' : '<div class="ft">Bạn chưa có quyền duyệt báo cáo. Nhờ Admin bật trong Bảng quyền.</div>');
   }
   return h + '<div class="hd">Đội của bạn</div><div class="grp">' + d.team.map(m =>
     row({ title: m.name, sub: m.level + " · " + m.active + " việc đang làm" + (m.pending ? " · " + m.pending + " chờ duyệt" : ""), right: m.overdue ? m.overdue + " quá hạn" : (m.today ? m.today + " hôm nay" : ""), tone: m.overdue ? "red" : "orange", onclick: "openMember('" + m.id + "')" })
@@ -379,6 +377,7 @@ async function saveStaff() {
 
 /* ---------- Giao việc (đợt 2) ---------- */
 let AS = null;
+function canReview() { return !!(S.me && (S.me.isAdmin || (S.me.perms || []).indexOf("review") >= 0)); }
 function canAssign() { return !!(S.me && (S.me.isAdmin || (S.me.perms || []).indexOf("assign") >= 0)); }
 function openAssign() {
   tap();
@@ -552,14 +551,13 @@ function viewApprovals(list) {
 
 /** Bấm là bỏ thẻ ngay, xử lý chạy sau; lỗi thì báo và tải lại */
 async function review(kind, id, params) {
-  const list = S.cache.approvals || [];
-  S.cache.approvals = list.filter(a => a.id !== id);
-  if (S.cache.home) S.cache.home.stats.pending = Math.max(0, S.cache.home.stats.pending - 1);
+  const list = S.cache.approvals || []; S.cache.approvals = list.filter(a => a.id !== id); if (S.cache.home) S.cache.home.stats.pending = Math.max(0, S.cache.home.stats.pending - 1);
+  if (S.cache.team && S.cache.team.pending) { const n0 = S.cache.team.pending.length; S.cache.team.pending = S.cache.team.pending.filter(a => a.id !== id); if (S.cache.team.pending.length < n0) S.cache.team.stats.pending = Math.max(0, S.cache.team.stats.pending - 1); }
   render();
   try {
     const res = await api(kind, Object.assign({ taskId: id }, params || {}));
     if (res.ok) { haptic("success"); toast(res.message || "Đã xong"); }
-    else { haptic("error"); toast(res.message || "Không thực hiện được"); load("approvals"); load("home"); }
+    else { haptic("error"); toast(res.message || "Không thực hiện được"); if (S.me.isAdmin) { load("approvals"); load("home"); } else { load("team"); } }
   } catch (e) { if (e.message !== "stop") { toast("Lỗi kết nối, đang tải lại"); load("approvals"); } }
 }
 function approve(id) { review("approve", id); }
