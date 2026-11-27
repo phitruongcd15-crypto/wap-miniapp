@@ -6,7 +6,7 @@
 <title>Mini App</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  /* WAP Mini App · Gói 5 · phiên bản 1.3 (phân quyền nhiều cấp: Việc giao team, Nhân sự; tên hiển thị "Mini App"; nút báo cáo đóng app) · phong cách tối giản kiểu iOS */
+  /* WAP Mini App · Gói 5 · phiên bản 1.4 (giao việc trên Mini App; phân quyền nhiều cấp: Việc giao team, Nhân sự; tên hiển thị "Mini App"; nút báo cáo đóng app) · phong cách tối giản kiểu iOS */
   :root {
     --bg: #f2f2f7; --card: #ffffff; --text: #000000; --sub: #8e8e93; --head: #6d6d72;
     --sep: #c6c6c8; --blue: #007aff; --red: #ff3b30; --orange: #ff9500; --green: #34c759; --purple: #af52de;
@@ -61,6 +61,10 @@
   .btn.no { background: var(--fill); color: var(--red); }
   .btn.plain { background: var(--fill); color: var(--text); }
   .btn:disabled { opacity: .5; }
+  .r.blue { color: var(--blue); font-weight: 600; font-size: 18px; }
+  .errbox { margin: 0 16px 14px; padding: 10px 14px; border-radius: 10px; background: rgba(255,59,48,.12); color: var(--red); font-size: 14px; line-height: 1.4; white-space: pre-wrap; }
+  textarea.inp { resize: none; display: block; }
+  .inp + .inp, .inp + div .cell:first-child, .inp + #asList { border-top: .5px solid var(--sep); }
   .wide { margin: 0 16px 22px; display: block; width: calc(100% - 32px); }
   .bars { display: flex; gap: 3px; margin-top: 7px; }
   .bars i { flex: 1; height: 4px; border-radius: 2px; background: var(--fill); }
@@ -188,7 +192,7 @@ function updateBack() { try { S.stack.length ? tg.BackButton.show() : tg.BackBut
 
 async function openDetail(view, refresh) {
   if (!refresh) $("app").innerHTML = skeleton(view.title || "Chi tiết");
-  const action = { task: "taskDetail", project: "projectDetail", member: "memberTasks", staff: "staffList", perms: "permsGet" }[view.type];
+  const action = { task: "taskDetail", project: "projectDetail", member: "memberTasks", staff: "staffList", perms: "permsGet", assign: "assignInit" }[view.type];
   try {
     const res = await api(action, view.type === "member" ? { userId: view.id } : { taskId: view.id });
     if (!res.ok) { toast(res.message || "Lỗi"); back(); return; }
@@ -201,7 +205,7 @@ function render() {
   renderTabs();
   const top = S.stack[S.stack.length - 1];
   if (top) {
-    if (top.data) $("app").innerHTML = { task: viewTask, project: viewProject, member: v => viewMember(v, top), staff: viewStaff, perms: viewPerms }[top.type](top.data);
+    if (top.data) $("app").innerHTML = { task: viewTask, project: viewProject, member: v => viewMember(v, top), staff: viewStaff, perms: viewPerms, assign: viewAssign }[top.type](top.data);
     return;
   }
   const d = S.cache[S.tab];
@@ -255,6 +259,7 @@ function viewMember(d, view) {
 function viewTeam(d) {
   if (!S.seg.team) S.seg.team = d.stats.pending ? "pending" : "team";
   let h = navBar() + '<div class="lt">Việc giao team</div><div class="subt">' + d.stats.members + ' người · ' + d.stats.overdue + ' quá hạn · cập nhật ' + esc(d.updated) + '</div>' +
+    (canAssign() && d.stats.members ? '<div class="grp">' + row({ title: "＋ Giao việc", sub: "Giao cho người trong nhánh của bạn", onclick: "openAssign()" }) + '</div>' : '') +
     seg("team", [{ k: "pending", label: "Chờ duyệt" + (d.stats.pending ? " " + d.stats.pending : "") }, { k: "team", label: "Đội" }]);
   if (!d.stats.members) return h + '<div class="empty"><b>Chưa có ai trong nhánh</b>Nhờ Admin khai báo nhân viên của bạn trong mục Nhân sự.</div>';
   if (S.seg.team === "pending") {
@@ -276,6 +281,7 @@ function viewTeam(d) {
 /* ---------- Admin: Thêm ---------- */
 function viewMore() {
   return navBar('<span></span>') + '<div class="lt">Thêm</div><div class="subt">Quản trị</div><div class="grp">' +
+    row({ title: "＋ Giao việc", sub: "Giao việc cho nhân viên", onclick: "openAssign()" }) +
     row({ title: "Nhân sự và cấp bậc", sub: "Cấp, quản lý trực tiếp, mã nhân viên", onclick: "push({type:'staff',title:'Nhân sự'})" }) +
     '</div><div class="ft">Các chức năng quản trị khác sẽ được thêm vào đây.</div>';
 }
@@ -369,6 +375,134 @@ async function saveStaff() {
     if (res.ok && top && top.type === "staff") openDetail(top, true);
   } catch (e) {}
 }
+
+
+/* ---------- Giao việc (đợt 2) ---------- */
+let AS = null;
+function canAssign() { return !!(S.me && (S.me.isAdmin || (S.me.perms || []).indexOf("assign") >= 0)); }
+function openAssign() {
+  tap();
+  AS = { ids: [], q: "", title: "", note: "", group: "", groupTouched: false, dd: "", dt: "", multi: false, pd: "", step: "form", errors: [], busy: false, result: null };
+  push({ type: "assign", title: "Giao việc" });
+}
+function syncAssign() {
+  if (!AS || AS.step !== "form") return;
+  if ($("asTitle")) AS.title = $("asTitle").value;
+  if ($("asNote")) AS.note = $("asNote").value;
+  if ($("asGroup")) { AS.group = $("asGroup").value; AS.groupTouched = true; }
+  if ($("asDd")) AS.dd = $("asDd").value;
+  if ($("asDt")) AS.dt = $("asDt").value;
+  if ($("asPd")) AS.pd = $("asPd").value;
+}
+function asData() { return S.stack[S.stack.length - 1].data; }
+function assignPeopleHtml(d) {
+  const q = (AS.q || "").trim().toLowerCase();
+  const list = d.people.filter(p => !q || p.name.toLowerCase().indexOf(q) >= 0);
+  if (!list.length) return '<div class="blk" style="color:var(--sub)">' + (d.people.length ? "Không có người phù hợp" : "Chưa có ai trong nhánh của bạn") + '</div>';
+  return list.map(p => {
+    if (!p.ready) return '<div class="cell"><div class="txt"><div class="t" style="color:var(--sub)">' + esc(p.name) + '</div><div class="s">Chưa kết nối Telegram, chưa giao được</div></div></div>';
+    const on = AS.ids.indexOf(p.id) >= 0;
+    return '<button class="cell" onclick="togglePerson(\'' + esc(p.id) + '\')"><div class="txt"><div class="t">' + esc(p.name) + '</div><div class="s">' + esc(p.levelLabel) + '</div></div>' + (on ? '<span class="r blue">✓</span>' : '') + '</button>';
+  }).join("");
+}
+function drawAsList() { if ($("asList")) $("asList").innerHTML = assignPeopleHtml(asData()); }
+function togglePerson(id) {
+  tap(); syncAssign();
+  const d = asData();
+  const i = AS.ids.indexOf(id);
+  if (i >= 0) AS.ids.splice(i, 1);
+  else { if (AS.ids.length >= d.maxPeople) { toast("Tối đa " + d.maxPeople + " người mỗi lần"); return; } AS.ids.push(id); }
+  render();
+}
+function pad2(n) { return (n < 10 ? "0" : "") + n; }
+function ymd(x) { return x.getFullYear() + "-" + pad2(x.getMonth() + 1) + "-" + pad2(x.getDate()); }
+function dmy(v) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); return m ? m[3] + "/" + m[2] + "/" + m[1] : (v || ""); }
+function setDl(kind) {
+  tap(); syncAssign();
+  const n = new Date(); let x = new Date(n);
+  if (kind === "h2") { x = new Date(n.getTime() + 2 * 3600000); x.setMinutes(Math.ceil(x.getMinutes() / 5) * 5, 0, 0); }
+  else if (kind === "t17") x.setHours(17, 0, 0, 0);
+  else if (kind === "n10") { x.setDate(x.getDate() + 1); x.setHours(10, 0, 0, 0); }
+  else if (kind === "n17") { x.setDate(x.getDate() + 1); x.setHours(17, 0, 0, 0); }
+  AS.dd = ymd(x); AS.dt = pad2(x.getHours()) + ":" + pad2(x.getMinutes());
+  render();
+}
+function setMulti(on) { tap(); syncAssign(); AS.multi = !!on; render(); }
+function viewAssign(d) {
+  if (!AS) return navBar() + '<div class="empty"><b>Phiên giao việc đã đóng</b>Bấm quay lại rồi mở lại.</div>';
+  if (!AS.groupTouched && !AS.group && d.defaultGroup) AS.group = d.defaultGroup;
+  if (AS.step === "confirm") return viewAssignConfirm(d);
+  if (AS.step === "done") return viewAssignDone(d);
+  const err = AS.errors.length ? '<div class="errbox">' + esc(AS.errors.join("\n")) + '</div>' : "";
+  let h = navBar() + '<div class="lt">Giao việc</div><div class="subt">' + (d.canNoGroup ? "Admin" : "Việc gửi vào nhóm bạn phụ trách") + '</div>' + err +
+    '<div class="hd">Người nhận · ' + AS.ids.length + '/' + d.maxPeople + '</div>' +
+    '<div class="grp"><input class="inp" id="asQ" placeholder="Tìm người…" value="' + esc(AS.q) + '" oninput="AS.q=this.value;drawAsList()"><div id="asList">' + assignPeopleHtml(d) + '</div></div>' +
+    '<div class="hd">Công việc</div><div class="grp"><input class="inp" id="asTitle" placeholder="Tên công việc" maxlength="150" value="' + esc(AS.title) + '"><textarea class="inp" id="asNote" rows="3" placeholder="Yêu cầu (không bắt buộc)">' + esc(AS.note) + '</textarea></div>' +
+    '<div class="hd">Nhóm nhận tin giao việc</div><div class="grp"><select class="inp" id="asGroup"><option value="">' + (d.canNoGroup ? "(Chỉ nhắn riêng, không gửi nhóm)" : "Chọn nhóm…") + '</option>' +
+    d.groups.map(g => '<option value="' + esc(g.code) + '"' + (g.code === AS.group ? ' selected' : '') + '>' + esc(g.name + " (" + g.code + ")") + '</option>').join("") + '</select></div>' +
+    (!d.groups.length && !d.canNoGroup ? '<div class="ft">Bạn chưa được gán nhóm phụ trách. Nhờ Admin điền cột MANAGER_ID của nhóm trong sheet GROUPS.</div>' : '') +
+    '<div class="hd">Hạn hoàn thành</div><div class="chips two"><button class="chip" onclick="setDl(\'h2\')">Sau 2 giờ</button><button class="chip" onclick="setDl(\'t17\')">Hôm nay 17:00</button><button class="chip" onclick="setDl(\'n10\')">Ngày mai 10:00</button><button class="chip" onclick="setDl(\'n17\')">Ngày mai 17:00</button></div>' +
+    '<div class="grp"><div class="cell"><div class="txt"><div class="t">Ngày</div></div><input type="date" id="asDd" value="' + esc(AS.dd) + '" style="border:none;background:none;color:var(--blue);font:inherit;font-size:16px"></div>' +
+    '<div class="cell"><div class="txt"><div class="t">Giờ</div></div><input type="time" id="asDt" value="' + esc(AS.dt) + '" style="border:none;background:none;color:var(--blue);font:inherit;font-size:16px"></div></div>';
+  if (d.canMulti) {
+    h += '<div class="hd">Loại việc</div><div class="chips two"><button class="chip ' + (!AS.multi ? 'on' : '') + '" onclick="setMulti(false)">Việc thường</button><button class="chip ' + (AS.multi ? 'on' : '') + '" onclick="setMulti(true)">Nhiều bước</button></div>' +
+      (AS.multi ? '<div class="grp"><div class="cell"><div class="txt"><div class="t">Hạn hoàn tất dự án</div><div class="s">Để trống: hạn bước 1 + số ngày mặc định</div></div><input type="date" id="asPd" value="' + esc(AS.pd) + '" style="border:none;background:none;color:var(--blue);font:inherit;font-size:16px"></div></div>' : '');
+  }
+  return h + '<div class="acts" style="padding:4px 16px 28px"><button class="btn pri" onclick="assignReview()">Xem lại và gửi</button></div>';
+}
+function assignReview() {
+  syncAssign();
+  const d = asData(), errs = [];
+  if (!AS.ids.length) errs.push("Chưa chọn người nhận");
+  if (!(AS.title || "").trim()) errs.push("Thiếu tên công việc");
+  if (!d.canNoGroup && !AS.group) errs.push("Chưa chọn nhóm");
+  if (!AS.dd || !AS.dt) errs.push("Chưa chọn hạn (ngày và giờ)");
+  AS.errors = errs;
+  if (!errs.length) AS.step = "confirm";
+  render(); window.scrollTo(0, 0);
+}
+function viewAssignConfirm(d) {
+  const names = AS.ids.map(id => (d.people.find(p => p.id === id) || {}).name || id);
+  const g = d.groups.find(x => x.code === AS.group);
+  return navBar('<span></span>') + '<div class="lt">Xác nhận giao việc</div><div class="subt">' + names.length + ' người nhận · mỗi người 1 việc riêng</div><div class="grp">' +
+    row({ title: "Người nhận", sub: names.join(", "), wrap: true }) +
+    row({ title: "Công việc", sub: AS.title.trim(), wrap: true }) +
+    (AS.note.trim() ? row({ title: "Yêu cầu", sub: AS.note.trim(), wrap: true }) : "") +
+    row({ title: "Nhóm", sub: g ? g.name + " (" + g.code + ")" : "Chỉ nhắn riêng" }) +
+    row({ title: "Hạn", sub: dmy(AS.dd) + " " + AS.dt }) +
+    (AS.multi ? row({ title: "Việc nhiều bước", sub: "Hạn hoàn tất: " + (AS.pd ? dmy(AS.pd) : "theo mặc định") }) : "") +
+    '</div><div class="ft">Bot gửi tin vào nhóm và nhắn riêng ngay khi bấm Giao việc.</div>' +
+    '<div class="acts" style="padding:4px 16px 28px"><button class="btn plain" onclick="AS.step=\'form\';render()"' + (AS.busy ? ' disabled' : '') + '>Sửa</button><button class="btn pri" onclick="assignSubmit()"' + (AS.busy ? ' disabled' : '') + '>' + (AS.busy ? "Đang giao…" : "Giao việc") + '</button></div>';
+}
+async function assignSubmit() {
+  if (AS.busy) return;
+  AS.busy = true; render();
+  try {
+    const res = await api("assignSubmit", { recipientIds: AS.ids, title: AS.title.trim(), note: AS.note.trim(), groupCode: AS.group, deadlineDate: AS.dd, deadlineTime: AS.dt, multiStep: AS.multi, projectDeadline: AS.multi ? AS.pd : "" });
+    AS.busy = false;
+    const created = res.created || [], failed = res.failed || [];
+    if (created.length) { AS.step = "done"; AS.result = res; haptic(failed.length ? "warning" : "success"); delete S.cache.team; delete S.cache.home; }
+    else {
+      AS.step = "form";
+      AS.errors = failed.length ? failed.map(f => f.name + ": " + f.error) : ((res.errors && res.errors.length) ? res.errors : [res.message || "Không giao được"]);
+      haptic("error");
+    }
+    render(); window.scrollTo(0, 0);
+  } catch (e) {
+    AS.busy = false;
+    if (e.message !== "stop") toast("Mất kết nối. Hãy kiểm tra danh sách việc trước khi gửi lại, tránh giao trùng");
+    render();
+  }
+}
+function viewAssignDone(d) {
+  const r = AS.result, created = r.created || [], failed = r.failed || [];
+  return navBar('<span></span>') + '<div class="lt">' + (failed.length ? "Giao một phần" : "Đã giao việc") + '</div><div class="subt">' + esc(r.message || "") + '</div>' +
+    '<div class="hd">Đã tạo · ' + created.length + '</div><div class="grp">' + created.map(c => row({ title: c.name, sub: c.taskId })).join("") + '</div>' +
+    (failed.length ? '<div class="hd">Không tạo được · ' + failed.length + '</div><div class="grp">' + failed.map(f => row({ title: f.name, sub: f.error, wrap: true })).join("") + '</div>' : '') +
+    '<div class="acts" style="padding:12px 16px 28px"><button class="btn plain" onclick="closeAssign()">Xong</button><button class="btn pri" onclick="resetAssign()">Giao việc khác</button></div>';
+}
+function resetAssign() { tap(); const g = AS.group; AS = { ids: [], q: "", title: "", note: "", group: g, groupTouched: true, dd: "", dt: "", multi: false, pd: "", step: "form", errors: [], busy: false, result: null }; render(); window.scrollTo(0, 0); }
+function closeAssign() { tap(); AS = null; back(); load(S.tab); }
 
 /* ---------- Chi tiết việc ---------- */
 function viewTask(t) {
