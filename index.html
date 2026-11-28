@@ -498,9 +498,46 @@ async function saveStaff() {
 let AS = null;
 function canReview() { return !!(S.me && (S.me.isAdmin || (S.me.perms || []).indexOf("review") >= 0)); }
 function canAssign() { return !!(S.me && (S.me.isAdmin || (S.me.perms || []).indexOf("assign") >= 0)); }
+/* ---------- Người phối hợp khi giao việc ---------- */
+const MAX_COORD = 5;
+function coordNames(d) { return (AS.coord || []).map(function (id) { return (d.people.find(function (p) { return p.id === id; }) || { name: id }).name; }); }
+function coordBlock(d) {
+  const names = coordNames(d);
+  let h = '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px 0"><span style="font-size:13px;color:var(--sub)">Người phối hợp (được tag trong tin nhóm)</span><button class="chip" onclick="openCoord()" aria-label="Chọn người phối hợp">' + (names.length ? 'Đã chọn ' + names.length : 'Thêm') + '</button></div>';
+  if (names.length) {
+    h += '<div style="padding:8px 16px 0;display:flex;flex-wrap:wrap;gap:6px">' + AS.coord.map(function (id, i) { return '<button class="chip" onclick="coordDrop(\'' + esc(id) + '\')" aria-label="Bỏ ' + esc(names[i]) + '">@' + esc(names[i]) + ' ✕</button>'; }).join("") + '</div>';
+  }
+  return h;
+}
+function openCoord() { tap(); syncAssign(); AS.step = "coord"; AS.cq = ""; render(); window.scrollTo(0, 0); }
+function coordDone() { tap(); AS.step = "form"; render(); window.scrollTo(0, 0); }
+function coordDrop(id) { tap(); syncAssign(); AS.coord = (AS.coord || []).filter(function (x) { return x !== id; }); render(); }
+function coListHtml(d) {
+  const q = String(AS.cq || "").trim().toLowerCase();
+  const list = d.people.filter(function (p) { return AS.ids.indexOf(p.id) < 0 && (!q || String(p.name).toLowerCase().indexOf(q) >= 0); });
+  if (!list.length) return '<div class="empty" style="padding:24px 16px">Không có người phù hợp</div>';
+  return list.map(function (p) { const on = (AS.coord || []).indexOf(p.id) >= 0; return row({ title: p.name, right: on ? "✓" : "", tone: "blue", onclick: "coordToggle('" + esc(p.id) + "')" }); }).join("");
+}
+function drawCoList() { const el = $("coList"); if (el) el.innerHTML = coListHtml(asData()); const c = $("coCnt"); if (c) c.textContent = "Đã chọn " + (AS.coord || []).length + "/" + MAX_COORD; }
+function coordToggle(id) {
+  tap();
+  AS.coord = AS.coord || [];
+  const i = AS.coord.indexOf(id);
+  if (i >= 0) AS.coord.splice(i, 1);
+  else if (AS.coord.length >= MAX_COORD) { toast("Tối đa " + MAX_COORD + " người phối hợp"); return; }
+  else AS.coord.push(id);
+  drawCoList();
+}
+function viewCoordPick(d) {
+  return navBar('<span></span>') + '<div class="lt">Người phối hợp</div><div class="subt" id="coCnt">Đã chọn ' + (AS.coord || []).length + '/' + MAX_COORD + '</div>' +
+    '<div class="grp"><input class="inp" id="coQ" placeholder="Tìm người…" value="' + esc(AS.cq || "") + '" oninput="AS.cq=this.value;drawCoList()"><div id="coList">' + coListHtml(d) + '</div></div>' +
+    '<div class="ft">Chỉ hiện người thuộc phạm vi bạn được giao việc. Người được chọn được tag trong tin nhóm và nhận 1 tin nhắn riêng.</div>' +
+    '<div class="acts" style="padding:4px 16px 28px"><button class="btn pri" onclick="coordDone()">Xong</button></div>';
+}
+
 function openAssign() {
   tap();
-  AS = { ids: [], q: "", title: "", note: "", group: "", groupTouched: false, dd: "", dt: "", multi: false, pd: "", step: "form", errors: [], busy: false, result: null };
+  AS = { ids: [], q: "", title: "", note: "", group: "", groupTouched: false, dd: "", dt: "", multi: false, pd: "", coord: [], cq: "", step: "form", errors: [], busy: false, result: null };
   push({ type: "assign", title: "Giao việc" });
 }
 function syncAssign() {
@@ -574,13 +611,14 @@ function setMulti(on) { tap(); syncAssign(); AS.multi = !!on; render(); }
 function viewAssign(d) {
   if (!AS) return navBar() + '<div class="empty"><b>Phiên giao việc đã đóng</b>Bấm quay lại rồi mở lại.</div>';
   if (!AS.groupTouched && !AS.group && d.defaultGroup) AS.group = d.defaultGroup;
+  if (AS.step === "coord") return viewCoordPick(d);
   if (AS.step === "confirm") return viewAssignConfirm(d);
   if (AS.step === "done") return viewAssignDone(d);
   const err = AS.errors.length ? '<div class="errbox">' + esc(AS.errors.join("\n")) + '</div>' : "";
   let h = navBar() + '<div class="lt">Giao việc</div><div class="subt">' + (d.canNoGroup ? "Admin" : "Việc gửi vào nhóm bạn phụ trách") + '</div>' + err +
     '<div class="hd">Người nhận · ' + AS.ids.length + '/' + d.maxPeople + '</div>' +
     '<div class="grp"><input class="inp" id="asQ" placeholder="Tìm người…" value="' + esc(AS.q) + '" oninput="AS.q=this.value;drawAsList()"><div id="asList">' + assignPeopleHtml(d) + '</div></div>' +
-    '<div class="hd">Công việc</div><div class="grp"><input class="inp" id="asTitle" placeholder="Tên công việc" maxlength="150" value="' + esc(AS.title) + '"><textarea class="inp" id="asNote" rows="3" placeholder="Yêu cầu (không bắt buộc)">' + esc(AS.note) + '</textarea></div>' +
+    '<div class="hd">Công việc</div><div class="grp"><input class="inp" id="asTitle" placeholder="Tên công việc" maxlength="150" value="' + esc(AS.title) + '"><textarea class="inp" id="asNote" rows="3" placeholder="Yêu cầu (không bắt buộc)">' + esc(AS.note) + '</textarea></div>' + coordBlock(d) +
     '<div class="hd">Nhóm nhận tin giao việc</div><div class="grp"><select class="inp" id="asGroup"><option value="">' + (d.canNoGroup ? "(Chỉ nhắn riêng, không gửi nhóm)" : "Chọn nhóm…") + '</option>' +
     d.groups.map(g => '<option value="' + esc(g.code) + '"' + (g.code === AS.group ? ' selected' : '') + '>' + esc(g.name + " (" + g.code + ")") + '</option>').join("") + '</select></div>' +
     (!d.groups.length && !d.canNoGroup ? '<div class="ft">Bạn chưa được gán nhóm phụ trách. Nhờ Admin điền cột MANAGER_ID của nhóm trong sheet GROUPS.</div>' : '') +
@@ -611,17 +649,18 @@ function viewAssignConfirm(d) {
     row({ title: "Người nhận", sub: names.join(", "), wrap: true }) +
     row({ title: "Công việc", sub: AS.title.trim(), wrap: true }) +
     (AS.note.trim() ? row({ title: "Yêu cầu", sub: AS.note.trim(), wrap: true }) : "") +
+    ((AS.coord || []).length ? row({ title: "Phối hợp", sub: coordNames(d).join(", "), wrap: true }) : "") +
     row({ title: "Nhóm", sub: g ? g.name + " (" + g.code + ")" : "Chỉ nhắn riêng" }) +
     row({ title: "Hạn", sub: dmy(AS.dd) + " " + AS.dt }) +
     (AS.multi ? row({ title: "Việc nhiều bước", sub: "Hạn hoàn tất: " + (AS.pd ? dmy(AS.pd) : "theo mặc định") }) : "") +
-    '</div><div class="ft">Bot gửi tin vào nhóm và nhắn riêng ngay khi bấm Giao việc.</div>' +
+    '</div><div class="ft">Bấm Giao việc là xong ngay; bot gửi tin ở nền, nếu có lỗi bot sẽ nhắn riêng cho bạn.</div>' +
     '<div class="acts" style="padding:4px 16px 28px"><button class="btn plain" onclick="AS.step=\'form\';render()"' + (AS.busy ? ' disabled' : '') + '>Sửa</button><button class="btn pri" onclick="assignSubmit()"' + (AS.busy ? ' disabled' : '') + '>' + (AS.busy ? "Đang giao…" : "Giao việc") + '</button></div>';
 }
 async function assignSubmit() {
   if (AS.busy) return;
   AS.busy = true; render();
   try {
-    const res = await api("assignSubmit", { recipientIds: AS.ids, title: AS.title.trim(), note: AS.note.trim(), groupCode: AS.group, deadlineDate: AS.dd, deadlineTime: AS.dt, multiStep: AS.multi, projectDeadline: AS.multi ? AS.pd : "" });
+    const res = await api("assignSubmit", { recipientIds: AS.ids, title: AS.title.trim(), note: AS.note.trim(), groupCode: AS.group, deadlineDate: AS.dd, deadlineTime: AS.dt, multiStep: AS.multi, projectDeadline: AS.multi ? AS.pd : "", coordIds: AS.coord || [] });
     AS.busy = false;
     const created = res.created || [], failed = res.failed || [];
     if (created.length) { AS.step = "done"; AS.result = res; haptic(failed.length ? "warning" : "success"); delete S.cache.team; delete S.cache.home; }
@@ -639,12 +678,12 @@ async function assignSubmit() {
 }
 function viewAssignDone(d) {
   const r = AS.result, created = r.created || [], failed = r.failed || [];
-  return navBar('<span></span>') + '<div class="lt">' + (failed.length ? "Giao một phần" : "Đã giao việc") + '</div><div class="subt">' + esc(r.message || "") + '</div>' +
+  return navBar('<span></span>') + '<div class="lt">' + (failed.length ? "Giao một phần" : (r.queued ? "Đã nhận lệnh giao việc" : "Đã giao việc")) + '</div><div class="subt">' + esc(r.message || "") + '</div>' +
     '<div class="hd">Đã tạo · ' + created.length + '</div><div class="grp">' + created.map(c => row({ title: c.name, sub: c.taskId })).join("") + '</div>' +
     (failed.length ? '<div class="hd">Không tạo được · ' + failed.length + '</div><div class="grp">' + failed.map(f => row({ title: f.name, sub: f.error, wrap: true })).join("") + '</div>' : '') +
     '<div class="acts" style="padding:12px 16px 28px"><button class="btn plain" onclick="closeAssign()">Xong</button><button class="btn pri" onclick="resetAssign()">Giao việc khác</button></div>';
 }
-function resetAssign() { tap(); const g = AS.group; AS = { ids: [], q: "", title: "", note: "", group: g, groupTouched: true, dd: "", dt: "", multi: false, pd: "", step: "form", errors: [], busy: false, result: null }; render(); window.scrollTo(0, 0); }
+function resetAssign() { tap(); const g = AS.group; AS = { ids: [], q: "", title: "", note: "", group: g, groupTouched: true, dd: "", dt: "", multi: false, pd: "", coord: [], cq: "", step: "form", errors: [], busy: false, result: null }; render(); window.scrollTo(0, 0); }
 function closeAssign() { tap(); AS = null; back(); load(S.tab); }
 
 /* ---------- Chi tiết việc ---------- */
