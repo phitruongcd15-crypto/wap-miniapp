@@ -76,6 +76,8 @@
   .empty b { display: block; color: var(--text); font-size: 20px; margin-bottom: 6px; }
   .sk { height: 14px; border-radius: 7px; background: var(--skel); animation: p 1.2s ease-in-out infinite; }
   @keyframes p { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+.pbw { margin: 2px 20px 8px; height: 6px; border-radius: 3px; background: var(--sep); overflow: hidden; }
+.pbi { height: 100%; width: 0; border-radius: 3px; background: var(--blue); transition: width .15s linear; }
   .tabbar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: var(--tab); border-top: .5px solid var(--sep); padding: 6px 4px calc(8px + env(safe-area-inset-bottom)); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); z-index: 10; }
   .tb { flex: 1; border: none; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; font-weight: 500; color: #999; position: relative; padding: 2px 0; }
   .tb.on { color: var(--blue); }
@@ -146,7 +148,8 @@ function fatal(title, msg) { $("tabs").innerHTML = ""; $("app").innerHTML = '<di
 function skeleton(title) {
   let rows = "";
   for (let i = 0; i < 5; i++) rows += '<div class="cell"><div class="txt"><div class="sk" style="width:' + (55 + i * 7) + '%"></div><div class="sk" style="width:35%;margin-top:8px;height:11px"></div></div></div>';
-  return navBar() + '<div class="lt">' + esc(title) + '</div><div class="subt">Đang tải…</div><div class="grp">' + rows + '</div>';
+  setTimeout(startProgress, 0);
+  return navBar() + '<div class="lt">' + esc(title) + '</div><div class="pbw"><div class="pbi" id="pbi"></div></div><div class="subt" id="pbt">Đang kết nối… 0%</div><div class="grp">' + rows + '</div>';
 }
 function navBar(extra) { return '<div class="nav">' + (extra || '<button onclick="reload()">Tải lại</button>') + '</div>'; }
 function chev() { return '<span class="chev">›</span>'; }
@@ -189,7 +192,7 @@ function renderTabs() {
 
 /* ---------- Điều hướng ---------- */
 const LOADERS = { home: "home", approvals: "approvals", projects: "projects", compliance: "compliance", mine: "myTasks", team: "teamHome", schedule: "schedule" };
-function goTab(tab) { tap(); S.tab = tab; S.stack = []; updateBack(); if (tab === "more" && !S.cache.more) S.cache.more = {}; render(); load(tab); window.scrollTo(0, 0); }
+function goTab(tab) { tap(); S.tab = tab; S.stack = []; updateBack(); if (tab === "more" && !S.cache.more) S.cache.more = {}; render(); load(tab); if (tab === "more") botLoad(); window.scrollTo(0, 0); }
 async function load(tab) {
   if (!LOADERS[tab]) return;
   try {
@@ -391,7 +394,13 @@ function viewMore() {
     row({ title: "＋ Giao việc", sub: "Giao việc cho nhân viên", onclick: "openAssign()" }) +
     row({ title: "Lịch làm việc", sub: "Lịch chốt của các nhóm", onclick: "push({type:'schedule',title:'Lịch làm'})" }) +
     row({ title: "Nhân sự và cấp bậc", sub: "Cấp, quản lý trực tiếp, mã nhân viên", onclick: "push({type:'staff',title:'Nhân sự'})" }) +
-    '</div><div class="ft">Các chức năng quản trị khác sẽ được thêm vào đây.</div>';
+    '</div><div class="hd">Khẩn cấp</div><div class="grp">' + viewBotRow() + '</div>' +
+    '<div class="ft">Các chức năng quản trị khác sẽ được thêm vào đây.</div>';
+}
+function viewBotRow() {
+  const b = S.cache.more && S.cache.more.bot;
+  if (!b) return row({ title: "Tạm dừng bot khẩn cấp", sub: "Đang kiểm tra trạng thái…" });
+  return row({ title: b.paused ? "Bật lại bot" : "Tạm dừng bot khẩn cấp", sub: b.paused ? ("Đang dừng từ " + (b.since || "") + (b.by ? " (" + b.by + ")" : "")) : "Dừng nhận tin, đồng bộ, nhắc việc và gửi tin", right: b.paused ? "ĐANG DỪNG" : "Đang chạy", tone: b.paused ? "red" : "green", onclick: "botToggle()" });
 }
 
 /* ---------- Admin: Nhân sự và cấp bậc ---------- */
@@ -881,6 +890,54 @@ async function cancelNN(id) {
   } catch (e) {}
 }
 
+/* ---------- Thanh tiến độ khi tải (ước lượng theo thời gian tải lần trước) ---------- */
+const PB = { timer: 0, t0: 0 };
+function pbExpected() { try { return Math.max(1500, Math.min(15000, Number(localStorage.getItem("wap_load_ms")) || 4000)); } catch (e) { return 4000; } }
+function startProgress() {
+  clearInterval(PB.timer); PB.t0 = Date.now();
+  const exp = pbExpected();
+  PB.timer = setInterval(function () {
+    const bar = $("pbi"), txt = $("pbt");
+    if (!bar || !txt) { clearInterval(PB.timer); return; }
+    const p = Math.min(95, 95 * (1 - Math.exp(-(Date.now() - PB.t0) / (exp * 0.6))));
+    bar.style.width = p.toFixed(1) + "%";
+    txt.textContent = (p < 25 ? "Đang kết nối" : p < 70 ? "Đang tải dữ liệu" : "Sắp xong") + "… " + Math.round(p) + "%";
+  }, 120);
+}
+function endProgress() {
+  clearInterval(PB.timer);
+  const bar = $("pbi"), txt = $("pbt");
+  if (bar) bar.style.width = "100%";
+  if (txt) txt.textContent = "Hoàn tất 100%";
+}
+function saveLoadTime(ms) { try { const old = Number(localStorage.getItem("wap_load_ms")) || ms; localStorage.setItem("wap_load_ms", String(Math.round(old * 0.5 + ms * 0.5))); } catch (e) {} }
+
+/* ---------- Admin: tạm dừng bot khẩn cấp ---------- */
+async function botLoad() {
+  if (!S.me || !S.me.isAdmin) return;
+  try {
+    const r = await api("botState");
+    if (r.ok) { S.cache.more = S.cache.more || {}; S.cache.more.bot = r.data; if (S.tab === "more" && !S.stack.length) render(); }
+  } catch (e) {}
+}
+function botToggle() {
+  tap();
+  const cur = S.cache.more && S.cache.more.bot;
+  const paused = !!(cur && cur.paused);
+  const msg = paused
+    ? "Bật lại bot? Bot sẽ nhận tin, đồng bộ và gửi tin trở lại ở lượt chạy kế tiếp."
+    : "TẠM DỪNG KHẨN CẤP: bot sẽ không nhận tin, không đồng bộ Google Tasks, không nhắc việc và không gửi tin. Mini App vẫn dùng được để bật lại. Tạm dừng?";
+  const run = async function (ok) {
+    if (!ok) return;
+    try {
+      const r = await api("botPause", { paused: !paused });
+      if (r.ok) { S.cache.more = S.cache.more || {}; S.cache.more.bot = r.data; haptic("success"); toast(r.message || "Đã cập nhật"); render(); }
+      else { toast(r.message || "Không thực hiện được"); }
+    } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); }
+  };
+  try { tg.showConfirm(msg, run); } catch (e) { run(confirm(msg)); }
+}
+
 /* ---------- Khởi động ---------- */
 async function start() {
   if (!tg || !tg.initData) { fatal("Mở từ Telegram", "Trang này chỉ mở được bằng nút Mini App trong Telegram."); return; }
@@ -889,7 +946,10 @@ async function start() {
   tg.BackButton.onClick(back);
   $("app").innerHTML = skeleton("Mini App");
   try {
+    const tLoad = Date.now();
     const res = await api("init");
+    saveLoadTime(Date.now() - tLoad);
+    endProgress(); await new Promise(function (r) { setTimeout(r, 200); });
     if (!res.ok) { fatal("Không mở được", res.message || ""); return; }
     S.me = res.me;
     S.tab = S.me.isAdmin ? "home" : "mine";
