@@ -564,7 +564,7 @@ function viewCoordPick(d) {
 
 function openAssign() {
   tap();
-  AS = { ids: [], q: "", title: "", note: "", group: "", groupTouched: false, dd: "", dt: "", multi: false, pd: "", coord: [], cq: "", step: "form", errors: [], busy: false, result: null };
+  AS = { ids: [], q: "", title: "", note: "", group: "", groupTouched: false, dd: "", dt: "", multi: false, pd: "", coord: [], cq: "", photo: null, step: "form", errors: [], busy: false, result: null };
   push({ type: "assign", title: "Giao việc" });
 }
 function syncAssign() {
@@ -645,7 +645,7 @@ function viewAssign(d) {
   let h = navBar() + '<div class="lt">Giao việc</div><div class="subt">' + (d.canNoGroup ? "Admin" : "Việc gửi vào nhóm bạn phụ trách") + '</div>' + err +
     '<div class="hd">Người nhận · ' + AS.ids.length + '/' + d.maxPeople + '</div>' +
     '<div class="grp"><input class="inp" id="asQ" placeholder="Tìm người…" value="' + esc(AS.q) + '" oninput="AS.q=this.value;drawAsList()"><div id="asList">' + assignPeopleHtml(d) + '</div></div>' +
-    '<div class="hd">Công việc</div><div class="grp"><input class="inp" id="asTitle" placeholder="Tên công việc" maxlength="150" value="' + esc(AS.title) + '"><textarea class="inp" id="asNote" rows="3" placeholder="Yêu cầu (không bắt buộc)">' + esc(AS.note) + '</textarea></div>' + coordBlock(d) +
+    '<div class="hd">Công việc</div><div class="grp"><input class="inp" id="asTitle" placeholder="Tên công việc" maxlength="150" value="' + esc(AS.title) + '"><textarea class="inp" id="asNote" rows="3" placeholder="Yêu cầu (không bắt buộc)">' + esc(AS.note) + '</textarea></div>' + coordBlock(d) + photoBlock() +
     '<div class="hd">Nhóm nhận tin giao việc</div><div class="grp"><select class="inp" id="asGroup"><option value="">' + (d.canNoGroup ? "(Chỉ nhắn riêng, không gửi nhóm)" : "Chọn nhóm…") + '</option>' +
     d.groups.map(g => '<option value="' + esc(g.code) + '"' + (g.code === AS.group ? ' selected' : '') + '>' + esc(g.name + " (" + g.code + ")") + '</option>').join("") + '</select></div>' +
     (!d.groups.length && !d.canNoGroup ? '<div class="ft">Bạn chưa được gán nhóm phụ trách. Nhờ Admin điền cột MANAGER_ID của nhóm trong sheet GROUPS.</div>' : '') +
@@ -664,10 +664,50 @@ function assignReview() {
   if (!AS.ids.length) errs.push("Chưa chọn người nhận");
   if (!(AS.title || "").trim()) errs.push("Thiếu tên công việc");
   if (!d.canNoGroup && !AS.group) errs.push("Chưa chọn nhóm");
+  if (AS.photo && !AS.group) errs.push("Có ảnh đính kèm thì cần chọn nhóm nhận tin");
   if (!AS.dd || !AS.dt) errs.push("Chưa chọn hạn (ngày và giờ)");
   AS.errors = errs;
   if (!errs.length) AS.step = "confirm";
   render(); window.scrollTo(0, 0);
+}
+/* ---------- Ảnh đính kèm khi giao việc (v2.99): 1 ảnh, chụp hoặc chọn từ thư viện ---------- */
+function photoBlock() {
+  let h = '<div class="hd">Ảnh đính kèm (không bắt buộc)</div><div class="grp">';
+  if (AS.photo) {
+    h += '<div class="cell"><img src="' + AS.photo.url + '" alt="Ảnh đính kèm" style="width:64px;height:64px;object-fit:cover;border-radius:8px;flex:none"><div class="txt"><div class="t">Đã chọn 1 ảnh</div><div class="s">' + AS.photo.kb + ' KB · gửi kèm tin giao việc</div></div><button class="pe-b red" onclick="asPhotoClear()" aria-label="Bỏ ảnh">✕</button></div>';
+  } else {
+    h += '<button class="lnk" onclick="asPhotoOpen()">＋ Thêm ảnh (chụp hoặc chọn từ thư viện)</button>';
+  }
+  return h + '<input type="file" id="asPhotoIn" accept="image/*" style="display:none" onchange="asPhotoPick(this)"></div>';
+}
+function asPhotoOpen() { tap(); const i = $("asPhotoIn"); if (i) { i.value = ""; i.click(); } }
+function asPhotoClear() { tap(); syncAssign(); AS.photo = null; render(); }
+function asLoadImg(file) {
+  return new Promise(function (ok, bad) {
+    const u = URL.createObjectURL(file), img = new Image();
+    img.onload = function () { URL.revokeObjectURL(u); ok(img); };
+    img.onerror = function () { URL.revokeObjectURL(u); bad(new Error("img")); };
+    img.src = u;
+  });
+}
+async function asPhotoPick(inp) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  syncAssign();
+  try {
+    const img = await asLoadImg(f);
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    c.getContext("2d").drawImage(img, 0, 0, w, h);
+    let q = 0.82, url = c.toDataURL("image/jpeg", q);
+    while (url.length > 1900000 && q > 0.41) { q -= 0.1; url = c.toDataURL("image/jpeg", q); }
+    if (url.length > 2000000) { toast("Ảnh quá nặng, chọn ảnh khác"); return; }
+    AS.photo = { url: url, kb: Math.round(url.length * 0.75 / 1024) };
+    haptic("success");
+    render();
+  } catch (e) { toast("Không đọc được ảnh, thử ảnh khác"); }
 }
 function viewAssignConfirm(d) {
   const names = AS.ids.map(id => (d.people.find(p => p.id === id) || {}).name || id);
@@ -676,6 +716,7 @@ function viewAssignConfirm(d) {
     row({ title: "Người nhận", sub: names.join(", "), wrap: true }) +
     row({ title: "Công việc", sub: AS.title.trim(), wrap: true }) +
     (AS.note.trim() ? row({ title: "Yêu cầu", sub: AS.note.trim(), wrap: true }) : "") +
+    (AS.photo ? row({ title: "Ảnh đính kèm", sub: "1 ảnh · gửi kèm tin giao việc trên nhóm" }) : "") +
     ((AS.coord || []).length ? row({ title: "Phối hợp", sub: coordNames(d).join(", "), wrap: true }) : "") +
     row({ title: "Nhóm", sub: g ? g.name + " (" + g.code + ")" : "Chỉ nhắn riêng" }) +
     row({ title: "Hạn", sub: dmy(AS.dd) + " " + AS.dt }) +
@@ -687,7 +728,7 @@ async function assignSubmit() {
   if (AS.busy) return;
   AS.busy = true; render();
   try {
-    const res = await api("assignSubmit", { recipientIds: AS.ids, title: AS.title.trim(), note: AS.note.trim(), groupCode: AS.group, deadlineDate: AS.dd, deadlineTime: AS.dt, multiStep: AS.multi, projectDeadline: AS.multi ? AS.pd : "", coordIds: AS.coord || [] });
+    const res = await api("assignSubmit", { recipientIds: AS.ids, title: AS.title.trim(), note: AS.note.trim(), groupCode: AS.group, deadlineDate: AS.dd, deadlineTime: AS.dt, multiStep: AS.multi, projectDeadline: AS.multi ? AS.pd : "", coordIds: AS.coord || [], photo: AS.photo ? AS.photo.url : "", photoMime: "image/jpeg" });
     AS.busy = false;
     const created = res.created || [], failed = res.failed || [];
     if (created.length) { AS.step = "done"; AS.result = res; haptic(failed.length ? "warning" : "success"); delete S.cache.team; delete S.cache.home; }
@@ -710,7 +751,7 @@ function viewAssignDone(d) {
     (failed.length ? '<div class="hd">Không tạo được · ' + failed.length + '</div><div class="grp">' + failed.map(f => row({ title: f.name, sub: f.error, wrap: true })).join("") + '</div>' : '') +
     '<div class="acts" style="padding:12px 16px 28px"><button class="btn plain" onclick="closeAssign()">Xong</button><button class="btn pri" onclick="resetAssign()">Giao việc khác</button></div>';
 }
-function resetAssign() { tap(); const g = AS.group; AS = { ids: [], q: "", title: "", note: "", group: g, groupTouched: true, dd: "", dt: "", multi: false, pd: "", coord: [], cq: "", step: "form", errors: [], busy: false, result: null }; render(); window.scrollTo(0, 0); }
+function resetAssign() { tap(); const g = AS.group; AS = { ids: [], q: "", title: "", note: "", group: g, groupTouched: true, dd: "", dt: "", multi: false, pd: "", coord: [], cq: "", photo: null, step: "form", errors: [], busy: false, result: null }; render(); window.scrollTo(0, 0); }
 function closeAssign() { tap(); AS = null; back(); load(S.tab); }
 
 /* ---------- Chi tiết việc ---------- */
