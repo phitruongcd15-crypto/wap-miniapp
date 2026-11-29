@@ -106,6 +106,9 @@
   .sch td.cc.today { background: rgba(0,122,255,.12); }
   .sch tr.me td.cc > div { outline: 1.5px solid var(--red); outline-offset: -1.5px; }
   .sch tr.blk td { text-align: left; font-size: 11px; color: var(--sub); padding: 8px 6px 2px; font-weight: 500; }
+  .pe-b { border: none; background: var(--fill); color: var(--text); width: 32px; height: 32px; border-radius: 8px; font-size: 14px; margin-left: 4px; flex: none; padding: 0; }
+  .pe-b.red { color: var(--red); }
+  .pe-row.drag { background: var(--fill); position: relative; z-index: 5; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
 </style>
 </head>
 <body>
@@ -131,8 +134,7 @@ function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add
 function openLink(url, closeAfter) {
   if (!url) return;
   try { if (/^https:\/\/t\.me\//.test(url)) tg.openTelegramLink(url); else tg.openLink(url); } catch (e) { window.open(url, "_blank"); }
-  // 1.2: nút "Mở tin giao việc để báo cáo" đóng Mini App sau khi chuyển sang tin trong nhóm
-  if (closeAfter) setTimeout(() => { try { tg.close(); } catch (e) {} }, 300);
+  // 1.5 (v2.97): không đóng Mini App khi mở link, mọi cấp giống nhau (tham số closeAfter không còn tác dụng)
 }
 function applyTheme() { document.documentElement.dataset.theme = (tg && tg.colorScheme === "dark") ? "dark" : "light"; try { tg.setHeaderColor("secondary_bg_color"); tg.setBackgroundColor("secondary_bg_color"); } catch (e) {} }
 
@@ -174,18 +176,22 @@ const ICONS = {
   team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.6 3.6-5.5 6.5-5.5s5.5 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .8 3.2 2.5 3.8 5.2"/>',
   more: '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>'
 };
-const TABS = [["home", "Tổng quan"], ["approvals", "Chờ duyệt"], ["projects", "Dự án"], ["compliance", "Nhắc nhở"], ["mine", "Của tôi"], ["more", "Thêm"]];
-const TABS_MGR = [["mine", "Việc của tôi"], ["team", "Việc giao team"], ["schedule", "Lịch làm"]];
+const TABS = [["home", "Tổng quan"], ["approvals", "Chờ duyệt"], ["assign", "Giao việc"], ["team", "Việc giao team"], ["more", "Thêm"]];
+const MORE_SUB = ["projects", "compliance", "mine"];
+const TABS_MGR = [["mine", "Việc của tôi"], ["team", "Việc giao team"], ["assign", "Giao việc"], ["schedule", "Lịch làm"]];
 const TABS_STAFF = [["mine", "Việc của tôi"], ["schedule", "Lịch làm"]];
 ICONS.schedule = '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>';
+ICONS.assign = '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>';
 function renderTabs() {
   if (!S.me) { $("tabs").innerHTML = ""; return; }
-  const list = S.me.isAdmin ? TABS : (S.me.canTeam ? TABS_MGR : TABS_STAFF);
+  let list = S.me.isAdmin ? TABS : (S.me.canTeam ? TABS_MGR : TABS_STAFF);
+  if (!S.me.isAdmin && !canAssign()) list = list.filter(t => t[0] !== "assign");
+  const curTab = (S.me.isAdmin && MORE_SUB.indexOf(S.tab) >= 0) ? "more" : S.tab;
   if (!list) { $("tabs").innerHTML = ""; return; }
   const badgeTab = S.me.isAdmin ? "approvals" : "team";
   const pending = S.me.isAdmin ? (S.cache.home ? S.cache.home.stats.pending : 0) : (S.cache.team ? S.cache.team.stats.pending : 0);
   $("tabs").innerHTML = '<nav class="tabbar">' + list.map(t =>
-    '<button class="tb ' + (S.tab === t[0] ? 'on' : '') + '" onclick="goTab(\'' + t[0] + '\')">' +
+    '<button class="tb ' + (curTab === t[0] ? 'on' : '') + '" onclick="' + (t[0] === "assign" ? "openAssign()" : "goTab(\'" + t[0] + "\')") + '">' +
     (t[0] === badgeTab && pending ? '<span class="badge">' + pending + '</span>' : '') +
     '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[t[0]] + '</svg>' + t[1] + '</button>').join("") + '</nav>';
 }
@@ -210,9 +216,9 @@ function updateBack() { try { S.stack.length ? tg.BackButton.show() : tg.BackBut
 
 async function openDetail(view, refresh) {
   if (!refresh) $("app").innerHTML = skeleton(view.title || "Chi tiết");
-  const action = { task: "taskDetail", project: "projectDetail", member: "memberTasks", staff: "staffList", perms: "permsGet", assign: "assignInit", schedule: "schedule" }[view.type];
+  const action = { task: "taskDetail", project: "projectDetail", member: "memberTasks", staff: "staffList", perms: "permsGet", assign: "assignInit", schedule: "schedule", list: "homeList", nobot: "noBot" }[view.type];
   try {
-    const res = await api(action, view.type === "member" ? { userId: view.id } : (view.type === "schedule" ? { week: S.schWeek || "" } : { taskId: view.id }));
+    const res = await api(action, view.type === "member" ? { userId: view.id } : (view.type === "schedule" ? { week: S.schWeek || "" } : (view.type === "list" ? { kind: view.kind } : (view.type === "nobot" ? {} : { taskId: view.id }))));
     if (!res.ok) { toast(res.message || "Lỗi"); back(); return; }
     view.data = res.data;
     if (S.stack[S.stack.length - 1] === view) render();
@@ -223,14 +229,16 @@ function render() {
   renderTabs();
   const top = S.stack[S.stack.length - 1];
   if (top) {
-    if (top.data) $("app").innerHTML = { task: viewTask, project: viewProject, member: v => viewMember(v, top), staff: viewStaff, perms: viewPerms, assign: viewAssign, schedule: viewSchedule }[top.type](top.data);
+    if (top.data) $("app").innerHTML = { task: viewTask, project: viewProject, member: v => viewMember(v, top), staff: viewStaff, perms: viewPerms, assign: viewAssign, schedule: viewSchedule, list: viewList, nobot: viewNoBot }[top.type](top.data);
     return;
   }
   const d = S.cache[S.tab];
   const titles = { home: "Tổng quan", approvals: "Chờ duyệt", projects: "Dự án", compliance: "Nhắc nhở", mine: "Việc của tôi", team: "Việc giao team", more: "Thêm", schedule: "Lịch làm" };
   if (!d) { $("app").innerHTML = skeleton(titles[S.tab]); return; }
   const fn = { home: viewHome, approvals: viewApprovals, projects: viewProjects, compliance: viewCompliance, mine: viewMine, team: viewTeam, more: viewMore, schedule: viewSchedule }[S.tab];
-  $("app").innerHTML = fn(d);
+  let html = fn(d);
+  if (S.me && S.me.isAdmin && MORE_SUB.indexOf(S.tab) >= 0) html = html.replace('<div class="nav">', '<div class="nav" style="justify-content:space-between"><button onclick="goTab(\'more\')">‹ Thêm</button>');
+  $("app").innerHTML = html;
 }
 
 /* ---------- Danh sách việc (của tôi / của 1 người trong team) ---------- */
@@ -276,20 +284,34 @@ function viewMember(d, view) {
 /* ---------- Việc giao team (cấp quản lý) ---------- */
 function supChips(d) {
   if (!d.sups || !d.sups.length) return "";
-  const items = [{ id: "", name: "Tất cả" }].concat(d.sups);
+  const items = [{ id: "", name: "Tất cả LV1" }].concat(d.sups);
   return '<div style="display:flex;gap:8px;overflow-x:auto;padding:4px 16px 12px;margin:0 -16px">' + items.map(function (x) {
     const on = (S.supSel || "") === x.id;
     return '<button type="button" onclick="pickSup(\'' + x.id + '\')" style="flex:0 0 auto;border:1px solid ' + (on ? '#2563eb' : 'rgba(128,128,128,.35)') + ';background:' + (on ? '#2563eb' : 'transparent') + ';color:' + (on ? '#fff' : 'inherit') + ';padding:7px 14px;border-radius:999px;font-size:14px;font-weight:600">' + esc(x.name) + '</button>';
   }).join("") + '</div>';
 }
 function pickSup(id) { tap(); S.supSel = id; S.seg.team = ""; load("team"); }
+function teamCard(it, kind) {
+  const acts = [];
+  if (kind === "overdue" && teamCan("extend")) acts.push('<button class="btn plain" onclick="openExtend(\'' + it.id + '\')">Gia hạn</button>');
+  if (teamCan("nudge")) acts.push('<button class="btn plain" onclick="teamNudge(\'' + it.id + '\')">Nhắc</button>');
+  return '<div class="grp"><button class="cell" onclick="push({type:\'task\',id:\'' + it.id + '\',title:\'Chi tiết việc\'})"><div class="txt"><div class="t">' + esc(it.title) + '</div><div class="s">' + esc(it.name + (it.sup ? " · GS " + it.sup : "") + (it.group ? " · " + it.group : "")) + '</div></div><span class="r ' + (kind === "overdue" ? "red" : "") + '">' + esc(it.right) + '</span>' + chev() + '</button>' + (acts.length ? '<div class="acts">' + acts.join("") + '</div>' : '') + '</div>';
+}
 function viewTeam(d) {
-  if (!S.seg.team) S.seg.team = d.stats.pending ? "pending" : "team";
+  const od = d.overdue || [], ac = d.active || [];
+  if (!S.seg.team) S.seg.team = od.length ? "overdue" : (d.stats.pending ? "pending" : "active");
   let h = navBar() + '<div class="lt">Việc giao team</div><div class="subt">' + d.stats.members + ' người · ' + d.stats.overdue + ' quá hạn · cập nhật ' + esc(d.updated) + '</div>' +
-    (canAssign() && d.stats.members ? '<div class="grp">' + row({ title: "＋ Giao việc", sub: "Giao cho người trong nhánh của bạn", onclick: "openAssign()" }) + '</div>' : '') +
     supChips(d) +
-    seg("team", [{ k: "pending", label: "Chờ duyệt" + (d.stats.pending ? " " + d.stats.pending : "") }, { k: "team", label: "Đội" }]);
+    seg("team", [{ k: "overdue", label: "Quá hạn" + (od.length ? " " + od.length : "") }, { k: "pending", label: "Chờ duyệt" + (d.stats.pending ? " " + d.stats.pending : "") }, { k: "active", label: "Đang làm" + (ac.length ? " " + ac.length : "") }, { k: "team", label: "Đội" }]);
   if (!d.stats.members) return h + '<div class="empty"><b>Chưa có ai trong nhánh</b>Nhờ Admin khai báo nhân viên của bạn trong mục Nhân sự.</div>';
+  if (S.seg.team === "overdue") {
+    if (!od.length) return h + '<div class="empty"><b>Không có việc quá hạn</b>Team đang đúng tiến độ.</div>';
+    return h + od.map(i => teamCard(i, "overdue")).join("");
+  }
+  if (S.seg.team === "active") {
+    if (!ac.length) return h + '<div class="empty"><b>Không có việc đang làm</b>Chưa có việc nào còn hạn.</div>';
+    return h + ac.map(i => teamCard(i, "active")).join("");
+  }
   if (S.seg.team === "pending") {
     if (!d.pending.length) return h + '<div class="empty"><b>Không có báo cáo chờ duyệt</b>Việc của team bạn đã được xử lý hết.</div>';
     return h + d.pending.map(a => {
@@ -390,8 +412,13 @@ function schPerson(gi, ri) {
 }
 
 function viewMore() {
+  const nb = (S.cache.home && S.cache.home.stats && S.cache.home.stats.noBot) || 0;
   return navBar('<span></span>') + '<div class="lt">Thêm</div><div class="subt">Quản trị</div><div class="grp">' +
-    row({ title: "＋ Giao việc", sub: "Giao việc cho nhân viên", onclick: "openAssign()" }) +
+    row({ title: "Dự án", sub: "Việc nhiều bước", onclick: "goTab('projects')" }) +
+    row({ title: "Nhắc nhở", sub: "Sổ nhắc nhở 30 ngày gần nhất", onclick: "goTab('compliance')" }) +
+    row({ title: "Việc của tôi", sub: "Việc giao cho chính bạn", onclick: "goTab('mine')" }) +
+    row({ title: "Chưa nhắn riêng cho bot", sub: "Nhân viên chưa bấm Start với bot", right: nb ? String(nb) : "", tone: nb ? "orange" : "", onclick: "openNoBot()" }) +
+    '</div><div class="grp">' +
     row({ title: "Lịch làm việc", sub: "Lịch chốt của các nhóm", onclick: "push({type:'schedule',title:'Lịch làm'})" }) +
     row({ title: "Nhân sự và cấp bậc", sub: "Cấp, quản lý trực tiếp, mã nhân viên", onclick: "push({type:'staff',title:'Nhân sự'})" }) +
     '</div><div class="hd">Khẩn cấp</div><div class="grp">' + viewBotRow() + '</div>' +
@@ -702,7 +729,7 @@ function viewTask(t) {
     if (!t.reported && teamCan("nudge")) h += '<button class="cell" onclick="teamNudge(\'' + esc(t.id) + '\')"><div class="txt"><div class="t">Nhắc việc</div></div></button>';
     h += '</div>';
   }
-  if (t.link && !t.completed && (t.mine || S.me.isAdmin)) h += '<button class="btn pri wide" onclick="openLink(\'' + esc(t.link) + '\', true)">Mở tin giao việc để báo cáo</button><div class="ft">Mini App sẽ đóng và mở đúng tin trong nhóm. Reply tin đó (kèm ảnh nếu cần) để báo cáo hoàn thành.</div>';
+  if (t.link && !t.completed && (t.mine || S.me.isAdmin)) h += '<button class="btn pri wide" onclick="openLink(\'' + esc(t.link) + '\', true)">Mở tin giao việc để báo cáo</button><div class="ft">Mở đúng tin trong nhóm, Mini App vẫn giữ nguyên. Reply tin đó (kèm ảnh nếu cần) để báo cáo hoàn thành.</div>';
   else if (t.link) h += '<button class="btn plain wide" onclick="openLink(\'' + esc(t.link) + '\')">Xem tin giao việc</button>';
   return h;
 }
@@ -712,13 +739,30 @@ function viewHome(d) {
   const s = d.stats;
   let h = navBar() + '<div class="lt">Tổng quan</div><div class="subt">' + esc(S.me.today) + ' · cập nhật ' + esc(d.updated) + '</div>';
   h += '<div class="grid">' +
-    '<div class="st"><b class="red">' + s.overdue + '</b><span>Quá hạn</span></div>' +
+    '<button class="st" onclick="openList(\'overdue\',\'Quá hạn\')"><b class="red">' + s.overdue + '</b><span>Quá hạn ›</span></button>' +
     '<button class="st" onclick="goTab(\'approvals\')"><b class="blue">' + s.pending + '</b><span>Chờ duyệt</span></button>' +
-    '<div class="st"><b class="orange">' + s.dueToday + '</b><span>Đến hạn hôm nay</span></div>' +
-    '<div class="st"><b class="green">' + s.completedToday + '</b><span>Hoàn thành hôm nay</span></div></div>';
+    '<button class="st" onclick="openList(\'today\',\'Đến hạn hôm nay\')"><b class="orange">' + s.dueToday + '</b><span>Đến hạn hôm nay ›</span></button>' +
+    '<button class="st" onclick="openList(\'done\',\'Hoàn thành hôm nay\')"><b class="green">' + s.completedToday + '</b><span>Hoàn thành hôm nay ›</span></button></div>';
   h += '<div class="hd">Cần xử lý</div><div class="grp">' + (d.issues.length ? d.issues.map(i => row({ title: i.title, sub: i.sub, right: i.right, onclick: i.go ? "goTab('" + i.go + "')" : "" })).join("") : '<div class="cell"><div class="txt"><div class="t green">Không có vấn đề</div></div></div>') + '</div>';
   if (d.overdue.length) h += '<div class="hd">Quá hạn lâu nhất</div><div class="grp">' + d.overdue.map(o => row({ title: o.title, sub: o.sub, right: o.right, tone: "red", onclick: "push({type:'task',id:'" + o.id + "',title:'Chi tiết việc'})" })).join("") + '</div>';
   return h;
+}
+
+/* ---------- Admin: danh sách sau khi bấm ô số ở Tổng quan, và Chưa nhắn riêng cho bot (v2.97) ---------- */
+function openList(kind, title) { tap(); push({ type: "list", kind: kind, title: title }); }
+function openNoBot() { tap(); push({ type: "nobot", title: "Chưa nhắn riêng cho bot" }); }
+function viewList(d) {
+  const top = S.stack[S.stack.length - 1];
+  let h = navBar() + '<div class="lt md">' + esc(top.title) + '</div><div class="subt">' + d.total + ' việc · cập nhật ' + esc(d.updated) + '</div>';
+  if (!d.items.length) return h + '<div class="empty"><b>Không có việc nào</b>Danh sách này đang trống.</div>';
+  h += '<div class="grp">' + d.items.map(it => row({ title: it.title, sub: it.sub, right: it.right, tone: top.kind === "overdue" ? "red" : (top.kind === "done" ? "green" : "orange"), onclick: "push({type:'task',id:'" + it.id + "',title:'Chi tiết việc'})" })).join("") + '</div>';
+  if (d.total > d.items.length) h += '<div class="ft">Hiện ' + d.items.length + ' việc đầu tiên.</div>';
+  return h + '<div class="ft">Chỉ gồm việc Admin giao và nhân viên báo thẳng Admin. Việc của team LV1 xem ở tab Việc giao team.</div>';
+}
+function viewNoBot(d) {
+  const h = navBar() + '<div class="lt md">Chưa nhắn riêng cho bot</div><div class="subt">' + d.total + ' người · cập nhật ' + esc(d.updated) + '</div>';
+  if (!d.items.length) return h + '<div class="empty"><b>Không có ai</b>Mọi nhân viên đã nhắn riêng cho bot.</div>';
+  return h + '<div class="grp">' + d.items.map(it => row({ title: it.name, sub: it.sup ? "Giám sát " + it.sup : "Admin quản lý trực tiếp" })).join("") + '</div><div class="ft">Mỗi người cần nhắn riêng cho bot một lần (bấm Start) để nhận tin riêng.</div>';
 }
 
 /* ---------- Admin: Chờ duyệt ---------- */
@@ -865,22 +909,112 @@ function viewProjects(d) {
   if (!items.length) return h + '<div class="empty">Không có việc nào</div>';
   return h + '<div class="grp">' + items.slice(0, 60).map(i => {
     const bars = '<div class="bars">' + i.steps.map((s, n) => '<i class="' + (s.done ? 'd' : (i.state === 'OVERDUE' && !s.done && (n === 0 || i.steps[n - 1].done) ? 'l' : (!s.done && (n === 0 || i.steps[n - 1].done) ? 'c' : ''))) + '"></i>').join("") + '</div>';
-    return row({ title: i.title, sub: i.userName + (i.currentText ? " · " + i.currentText : ""), extra: '<div class="s ' + (i.state === "OVERDUE" ? "red" : "") + '">' + esc(i.deadlineInfo) + '</div>' + bars, onclick: "push({type:'project',id:'" + i.taskId + "',title:'Dự án'})" });
+    return row({ title: i.title, sub: i.userName + (i.currentText ? " · " + i.currentText : ""), extra: '<div class="s ' + (i.state === "OVERDUE" ? "red" : "") + '">' + esc(i.deadlineInfo) + '</div>' + bars, onclick: "PE={on:false,id:''};push({type:'project',id:'" + i.taskId + "',title:'Dự án'})" });
   }).join("") + '</div>';
 }
+let PE = { on: false, id: "" };
 function viewProject(p) {
-  let h = navBar() + '<div class="lt md">' + esc(p.title) + '</div><div class="subt">' + esc(p.taskId) + ' · ' + esc(p.userName) + (p.groupName ? ' · ' + esc(p.groupName) : '') + '</div>';
+  if (PE.id !== p.taskId) PE = { on: false, id: p.taskId };
+  const edit = PE.on && !p.isDone;
+  let h = navBar(edit ? '<button onclick="peOff()">Xong</button>' : null) + '<div class="lt md">' + esc(p.title) + '</div><div class="subt">' + esc(p.taskId) + ' · ' + esc(p.userName) + (p.groupName ? ' · ' + esc(p.groupName) : '') + '</div>';
   const kv = (k, v, tone) => v ? '<div class="blk kv"><span>' + esc(k) + '</span><span class="' + (tone || '') + '">' + esc(v) + '</span></div>' : '';
   h += '<div class="grp">' + kv("Hạn bước 1", p.step1Deadline) + kv("Bước 1", p.step1Done ? "Đã nghiệm thu " + p.step1DoneAt + (p.step1OnTime ? " (" + p.step1OnTime + ")" : "") : "Đang thực hiện") +
     kv("Hạn hoàn tất", p.projectDeadline, p.projectDeadlineOverdue ? "red" : "") + kv("Còn lại", p.projectDaysLeft != null ? p.projectDaysLeft + " ngày" : "") +
     (p.isDone ? kv("Đã hoàn tất", p.doneAt + (p.doneOnTime ? " (" + p.doneOnTime + ")" : ""), "green") : "") + '</div>';
+  if (edit) {
+    h += '<div class="hd">Các bước · giữ ≡ rồi kéo để đổi thứ tự</div><div class="grp" id="peList">' + p.steps.map(s => {
+      const lock = s.done || s.locked;
+      const g = esc(s.googleId);
+      return '<div class="cell pe-row" data-gid="' + g + '" style="' + (lock ? 'opacity:.6' : '') + '">' +
+        (lock ? '<span style="font-size:18px;width:26px;text-align:center">🔒</span>' : '<span data-h="1" style="touch-action:none;font-size:24px;line-height:1;width:26px;text-align:center;color:var(--sub);padding:8px 0">≡</span>') +
+        '<div class="txt"><div class="t">B' + s.no + ' · ' + esc(s.name) + '</div><div class="s">' + esc([s.owner, s.due ? "hạn " + dmy(s.due) : "", s.done ? "đã xong" : ""].filter(x => x).join(" · ")) + '</div></div>' +
+        (lock ? '' : '<button class="pe-b" onclick="peMove(\'' + g + '\',-1)">▲</button><button class="pe-b" onclick="peMove(\'' + g + '\',1)">▼</button><button class="pe-b" onclick="peForm(\'' + g + '\')">✎</button><button class="pe-b red" onclick="peDel(\'' + g + '\')">✕</button>') + '</div>';
+    }).join("") + '</div>';
+    h += '<button class="btn pri wide" onclick="peForm(\'\')">＋ Thêm bước</button><div class="ft">B1, bước đã xong và bước Hoàn tất dự án bị khóa. Thay đổi được ghi lên Google Task ngay.</div>';
+    return h;
+  }
   h += '<div class="hd">Các bước</div><div class="grp">' + p.steps.map(s =>
     '<div class="cell"><span class="dot ' + (s.done ? 'd' : (s.isCurrent ? 'c' : '')) + '">' + (s.done ? '✓' : '') + '</span><div class="txt"><div class="t">B' + s.no + ' · ' + esc(s.name) + '</div><div class="s">' + esc([s.owner, s.done && s.doneAt ? "xong " + s.doneAt : "", s.isCurrent && s.daysAtStep != null ? s.daysAtStep + " ngày ở bước này" : ""].filter(x => x).join(" · ")) + '</div></div></div>'
   ).join("") + '</div>';
+  if (!p.isDone && p.steps.length > 1) h += '<button class="btn plain wide" onclick="peOn()">Sửa các bước</button>';
   if (!p.isDone && p.step1Done) h += '<button class="btn ok wide" onclick="completeProject(\'' + p.taskId + '\')">Hoàn tất dự án</button>';
-  h += '<div class="ft">Sửa tên bước, thêm hoặc xóa bước: làm trên Web hoặc Google Task.</div>';
+  h += '<div class="ft">Sửa các bước: thêm, xóa, đổi thứ tự, đổi tên, người, hạn của bước chưa xong.</div>';
   return h;
 }
+function peOn() { tap(); PE.on = true; try { tg.disableVerticalSwipes(); } catch (e) {} render(); window.scrollTo(0, 0); }
+function peOff() { tap(); PE.on = false; try { tg.enableVerticalSwipes(); } catch (e) {} render(); }
+function peTop() { const t = S.stack[S.stack.length - 1]; return t && t.type === "project" && t.data ? t : null; }
+async function peApi(params) {
+  const top = peTop(); if (!top) return;
+  try {
+    const res = await api("projectStep", Object.assign({ taskId: top.data.taskId }, params));
+    if (res.ok) { haptic("success"); toast(res.message || "Đã lưu"); delete S.cache.projects; await openDetail(top, true); }
+    else { haptic("error"); toast(res.message || "Không thực hiện được"); }
+  } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); }
+}
+function peMove(gid, dir) {
+  const top = peTop(); if (!top) return;
+  const st = top.data.steps, n = st.length, i = st.findIndex(s => s.googleId === gid), j = i + dir;
+  if (i < 0 || j < 1 || j > n - 2) { toast("Không di chuyển được"); return; }
+  tap(); peApi({ op: "move", googleId: gid, afterGoogleId: dir < 0 ? st[i - 2].googleId : st[i + 1].googleId });
+}
+function peDel(gid) {
+  const run = ok => { if (ok) peApi({ op: "delete", googleId: gid }); };
+  try { tg.showConfirm("Xóa bước này? Google Task con sẽ bị xóa.", run); } catch (e) { run(confirm("Xóa bước này?")); }
+}
+function peForm(gid) {
+  const top = peTop(); if (!top) return; tap();
+  const st = top.data.steps, n = st.length;
+  const cur = gid ? (st.find(s => s.googleId === gid) || {}) : {};
+  const opts = st.slice(0, n - 1).map((s, i) => '<option value="' + esc(s.googleId) + '"' + (i === n - 2 ? ' selected' : '') + '>Sau B' + s.no + ' · ' + esc(s.name) + '</option>').join("");
+  $("layer").innerHTML = '<div class="ov" onclick="if(event.target===this)closeLayer()"><div class="sheet"><div class="grab"></div><div class="sh">' + (gid ? 'Sửa bước' : 'Thêm bước') + '</div>' +
+    '<div class="grp"><input class="inp" id="peName" placeholder="Tên bước" maxlength="120" value="' + esc(cur.name || "") + '"><input class="inp" id="peOwner" placeholder="Người phụ trách (ghi chữ)" maxlength="60" value="' + esc(cur.owner || "") + '"></div>' +
+    '<div class="grp"><div class="cell"><div class="txt"><div class="t">Hạn bước</div></div><input type="date" id="peDue" value="' + esc(cur.due || "") + '" style="border:none;background:none;color:var(--blue);font:inherit;font-size:15px"></div></div>' +
+    (gid ? '' : '<div class="hd">Chèn vào vị trí</div><div class="grp"><div class="cell"><select id="peAfter" style="width:100%;border:none;background:none;color:var(--text);font:inherit;font-size:16px">' + opts + '</select></div></div>') +
+    '<div class="grp"><textarea class="inp" id="peNote" rows="2" placeholder="Ghi chú (không bắt buộc)">' + esc(cur.note || "") + '</textarea></div>' +
+    '<div class="acts" style="padding:0 16px"><button class="btn plain" onclick="closeLayer()">Hủy</button><button class="btn pri" onclick="peSave(\'' + esc(gid) + '\')">Lưu</button></div></div></div>';
+}
+function peSave(gid) {
+  const name = ($("peName").value || "").trim();
+  if (!name) { toast("Vui lòng nhập tên bước"); return; }
+  const p = { op: "save", googleId: gid, name: name, owner: ($("peOwner").value || "").trim(), due: $("peDue").value || "", note: ($("peNote").value || "").trim() };
+  if (!gid && $("peAfter")) p.afterGoogleId = $("peAfter").value;
+  closeLayer(); peApi(p);
+}
+/* kéo thả: giữ tay cầm ≡ rồi kéo, thả ở vị trí mới */
+let PD = null;
+document.addEventListener("pointerdown", function (e) {
+  const h = e.target.closest && e.target.closest("[data-h]");
+  const list = $("peList");
+  if (!h || !list) return;
+  const row = h.closest(".pe-row");
+  if (!row) return;
+  e.preventDefault();
+  PD = { row: row, y0: e.clientY };
+  row.classList.add("drag");
+  try { h.setPointerCapture(e.pointerId); } catch (x) {}
+  tap();
+});
+document.addEventListener("pointermove", function (e) {
+  if (!PD) return;
+  PD.row.style.transform = "translateY(" + (e.clientY - PD.y0) + "px)";
+});
+function pdEnd() {
+  if (!PD) return;
+  const row = PD.row; PD = null;
+  const all = Array.prototype.slice.call($("peList").querySelectorAll(".pe-row"));
+  const origIdx = all.indexOf(row);
+  const rows = all.filter(r => r !== row);
+  const rc = row.getBoundingClientRect(), mid = rc.top + rc.height / 2;
+  let pos = 0;
+  rows.forEach(r => { const b = r.getBoundingClientRect(); if (b.top + b.height / 2 < mid) pos++; });
+  row.style.transform = ""; row.classList.remove("drag");
+  pos = Math.max(1, Math.min(rows.length - 1, pos));
+  if (pos === origIdx) return;
+  peApi({ op: "move", googleId: row.getAttribute("data-gid"), afterGoogleId: rows[pos - 1].getAttribute("data-gid") });
+}
+document.addEventListener("pointerup", pdEnd);
+document.addEventListener("pointercancel", pdEnd);
 function completeProject(id) {
   const run = async ok => {
     if (!ok) return;
