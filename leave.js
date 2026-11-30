@@ -111,11 +111,17 @@ async function lvSubmit() {
   if (LV.busy) return; LV.busy = true; $("lvSend").disabled = true;
   try {
     const r = await api("leaveCreate", { week: S.cache.leave.week, date: x.date, type: LV.type, reason: reason });
-    if (r.ok) { haptic("success"); toast(r.message || "Đã gửi"); LV.reason = ""; closeLayer(); S.cache.leave = r.data; render(); }
+    if (r.ok) { haptic("success"); LV.reason = ""; S.cache.leave = r.data; render(); lvSent(x, r.data); }
     else { haptic("error"); toast(r.message || "Không gửi được"); $("lvSend").disabled = false; }
   } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); $("lvSend") && ($("lvSend").disabled = false); }
   LV.busy = false;
 }
+function lvSent(x, d) {
+  const day = d.days.filter(function (k) { return k.date === x.date; })[0];
+  const to = day && day.mine && day.mine.waiting ? day.mine.waiting : "cấp trên";
+  lvSheet("Đã gửi đăng ký", '<div class="grp"><div class="blk" style="text-align:center;padding:22px 16px"><div style="font-size:44px;line-height:1">✅</div><div style="font-size:17px;font-weight:600;margin-top:10px">' + esc(x.label) + '</div><div style="margin-top:8px;color:var(--sub);font-size:15px;line-height:1.45">Đăng ký của bạn đã được gửi đến <b style="color:var(--text)">' + esc(to) + '</b>.<br>Khi có kết quả, bạn sẽ nhận thông báo qua Telegram. Bạn có thể tắt ứng dụng.</div></div></div><div class="acts" style="padding:0 16px 12px"><button class="btn plain" onclick="closeLayer()">Xem lại</button><button class="btn pri" onclick="lvClose()">Tắt ứng dụng</button></div>');
+}
+function lvClose() { closeLayer(); try { tg.close(); } catch (e) {} }
 function lvOpenMine(i) {
   tap();
   const x = S.cache.leave.days[i], m = x.mine, s = LV_STATUS[m.status] || [m.status, ""];
