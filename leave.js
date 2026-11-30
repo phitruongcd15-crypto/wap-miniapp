@@ -83,6 +83,10 @@ function lvViewReg(d) {
   }
   return h;
 }
+function lvWait(title, msg) {
+  if (!document.getElementById("lvCss")) { const st = document.createElement("style"); st.id = "lvCss"; st.textContent = "@keyframes lvspin{to{transform:rotate(360deg)}}.lvsp{width:38px;height:38px;border:4px solid var(--fill);border-top-color:var(--blue);border-radius:50%;animation:lvspin .8s linear infinite;margin:0 auto}"; document.head.appendChild(st); }
+  lvSheet(esc(title), '<div class="grp"><div class="blk" style="text-align:center;padding:26px 16px"><div class="lvsp"></div><div style="margin-top:14px;font-size:15px;color:var(--sub);line-height:1.45">' + esc(msg || "Đang xử lý, mất vài giây. Bạn không cần bấm lại.") + '</div></div></div>');
+}
 function lvSheet(title, body) {
   $("layer").innerHTML = '<div class="ov" onclick="if(event.target===this)closeLayer()"><div class="sheet"><div class="grab"></div><div class="sh">' + title + '</div>' + body + '</div></div>';
 }
@@ -106,14 +110,16 @@ function lvPickBody() {
 }
 function lvType(k) { tap(); const t = $("lvReason"); LV.reason = t ? t.value : ""; LV.type = k; lvSheet(esc(LV.day.label), lvPickBody()); }
 async function lvSubmit() {
+  if (LV.busy) return;
   const x = LV.day, reason = ($("lvReason") || {}).value || "";
   if (x.weekend && reason.trim().length < 3) { toast("Cần ghi lý do cho Thứ 7, Chủ nhật"); return; }
-  if (LV.busy) return; LV.busy = true; $("lvSend").disabled = true;
+  LV.busy = true; LV.reason = reason;
+  lvWait("Đang gửi đăng ký", "Đang gửi tới cấp trên, mất vài giây. Bạn không cần bấm lại.");
   try {
     const r = await api("leaveCreate", { week: S.cache.leave.week, date: x.date, type: LV.type, reason: reason });
-    if (r.ok) { haptic("success"); LV.reason = ""; S.cache.leave = r.data; render(); lvSent(x, r.data); }
-    else { haptic("error"); toast(r.message || "Không gửi được"); $("lvSend").disabled = false; }
-  } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); $("lvSend") && ($("lvSend").disabled = false); }
+    if (r.ok) { haptic("success"); LV.reason = ""; S.cache.leave = r.data; LV.busy = false; render(); lvSent(x, r.data); return; }
+    haptic("error"); toast(r.message || "Không gửi được"); lvSheet(esc(x.label), lvPickBody());
+  } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); lvSheet(esc(x.label), lvPickBody()); }
   LV.busy = false;
 }
 function lvSent(x, d) {
@@ -132,11 +138,14 @@ function lvOpenMine(i) {
 function lvConfirm(msg, fn) { try { tg.showConfirm(msg, function (ok) { if (ok) fn(); }); } catch (e) { if (confirm(msg)) fn(); } }
 function lvCancel(id) {
   lvConfirm("Hủy đăng ký này? Ô nghỉ sẽ được nhả cho người khác.", async function () {
+    if (LV.busy) return; LV.busy = true;
+    lvWait("Đang hủy đăng ký", "Đang xử lý, mất vài giây. Bạn không cần bấm lại.");
     try {
       const r = await api("leaveCancel", { id: id });
-      if (r.ok) { haptic("success"); toast(r.message || "Đã hủy"); closeLayer(); S.cache.leave = r.data; render(); LV.pend = null; }
+      if (r.ok) { haptic("success"); toast(r.message || "Đã hủy"); S.cache.leave = r.data; LV.pend = null; }
       else toast(r.message || "Không hủy được");
     } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); }
+    LV.busy = false; closeLayer(); render();
   });
 }
 
@@ -171,11 +180,14 @@ function lvRejectGo() {
   const ids = lvIds("sel"); closeLayer(); lvSendDecision(ids, "reject", note);
 }
 async function lvSendDecision(ids, decision, note) {
+  if (LV.busy) return; LV.busy = true;
+  lvWait(decision === "approve" ? "Đang duyệt" : "Đang từ chối", "Đang xử lý " + ids.length + " đơn và báo cho nhân viên, mất vài giây. Bạn không cần bấm lại.");
   try {
     const r = await api("leaveDecide", { ids: ids, decision: decision, note: note });
-    if (r.ok) { haptic("success"); toast(r.message || "Đã xử lý"); LV.pend = r.data || []; LV.sel = {}; if (S.cache.leave) S.cache.leave.pending = LV.pend.length; LV.adm = null; render(); }
-    else { haptic("error"); toast(r.message || "Không xử lý được"); }
+    if (r.ok) { haptic("success"); toast(r.message || "Đã xử lý"); LV.pend = r.data || []; LV.sel = {}; if (S.cache.leave) S.cache.leave.pending = LV.pend.length; LV.adm = null; }
+    else { haptic("error"); toast(r.message || "Không xử lý được"); LV.pend = null; }
   } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); }
+  LV.busy = false; closeLayer(); render();
 }
 
 /* ---- Cài đặt (Admin) ---- */
@@ -203,12 +215,15 @@ function lvViewSet() {
   return h;
 }
 async function lvSet(p, keepWeek) {
+  if (LV.busy) return; LV.busy = true;
+  lvWait("Đang lưu", "Đang lưu cài đặt, mất vài giây.");
   try {
     p.week = p.week || LV.admWeek || "";
     const r = await api("leaveAdminSet", p);
     if (r.ok) { haptic("success"); toast(r.message || "Đã lưu"); LV.adm = r.data; LV.admWeek = r.data.week; S.cache.leave = null; render(); if (!S.cache.leave) lvReload(""); }
     else { haptic("error"); toast(r.message || "Không lưu được"); }
   } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); }
+  LV.busy = false; closeLayer();
 }
 function lvToggle(i) { tap(); lvSet({ kind: "toggleDate", date: LV.adm.days[i].date }); }
 function lvWeek(kind) {
