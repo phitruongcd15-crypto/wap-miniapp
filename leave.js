@@ -1,4 +1,4 @@
-/* leave.js v2 (thêm tab Đổi ca, nối shift.js) - Màn "Đăng ký nghỉ" của Mini App WAP. Nạp sau script chính trong index.html.
+/* leave.js v3 (thêm segment Biểu đồ cho Admin, nối week.js) (thêm tab Đổi ca, nối shift.js) - Màn "Đăng ký nghỉ" của Mini App WAP. Nạp sau script chính trong index.html.
    Dùng các hàm có sẵn: S, api, esc, row, seg, toast, tap, haptic, navBar, render, closeLayer, $ */
 const LV = { week: "", pend: null, adm: null, sel: {}, busy: false, type: "OFF" };
 const LV_STATUS = { WAIT: ["Chờ duyệt", "orange"], APPROVED: ["Đã duyệt", "green"], REJECTED: ["Từ chối", "red"], CANCELED: ["Đã hủy", ""] };
@@ -9,6 +9,7 @@ function lvSegs(d) {
   if (!S.me.isAdmin) items.push({ k: "reg", label: "Đăng ký" });
   if (!S.me.isAdmin) items.push({ k: "shift", label: "Đổi ca" });
   if (S.me.isAdmin || S.me.canTeam) items.push({ k: "wait", label: "Chờ duyệt" + ((d.pending || 0) + (d.shiftPending || 0) ? " (" + ((d.pending || 0) + (d.shiftPending || 0)) + ")" : "") });
+  if (S.me.isAdmin) items.push({ k: "chart", label: "Biểu đồ" });
   if (S.me.isAdmin) items.push({ k: "set", label: "Cài đặt" });
   return items;
 }
@@ -50,6 +51,7 @@ function viewLeave(d) {
   if (items.length > 1) h += seg("lv", items).replace(/setSeg\('lv','(\w+)'\)/g, "lvSeg('$1')");
   if (cur === "reg") return h + lvViewReg(d);
   if (cur === "shift") return h + shView();
+  if (cur === "chart") return h + wcView();
   if (cur === "wait") { if (!LV.pend && !LV.pendLoading && !LV.pendErr) lvLoadPend(); return h + lvViewWait() + shViewWait(); }
   if (!LV.adm && !LV.admLoading && !LV.admErr) lvLoadAdm();
   return h + lvViewSet() + shViewAdmin();

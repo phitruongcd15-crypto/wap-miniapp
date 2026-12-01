@@ -68,7 +68,7 @@ function shSheet() {
   let h = '';
   if (t === "LATE") h += shBanner("w", "Vào muộn làm thiếu người đầu ca của khối. Cân nhắc kỹ trước khi gửi.");
   if (t === "ABSENT") h += shBanner("r", "Vắng mặt làm giảm người vận hành. Chỉ xin khi thật sự cần.");
-  const need = function (x) { return t === "LATE" || t === "ABSENT" ? x.work && !x.started : !x.started; };
+  const need = function (x) { return t === "LATE" || t === "ABSENT" ? x.work : !x.started; };
   const days = d.days.filter(need);
   h += '<div class="hd">' + (t === "SELF" ? "Ngày muốn đổi đi" : "Ngày và ca hiện tại") + '</div>';
   h += days.length ? shChips(days.map(function (x) { return { k: x.date, t: x.label + " · " + x.shift }; }), f.date, "shPick") : '<div class="ft">Không có ngày nào đổi được.</div>';
@@ -76,10 +76,9 @@ function shSheet() {
   if (cur) {
     if (t === "LATE") {
       const s0 = shMin(cur.shift);
-      h += '<div class="hd">Giờ vào mới</div>' + shChips([30, 60, 90, 120].map(function (m) { return { k: shHm(s0 + m), t: shHm(s0 + m) }; }), f.newStart, "shSet_newStart");
-      const items = [{ k: "late", t: SH_RK.late }]; if (!cur.started) items.push({ k: "private", t: SH_RK.private }); items.push({ k: "other", t: SH_RK.other });
+      h += '<div class="hd">Giờ vào mới</div>' + shChips((cur.started ? [30, 60, 90, 120, 180, 240] : [30, 60, 90, 120]).map(function (m) { return { k: shHm(s0 + m), t: shHm(s0 + m) }; }), f.newStart, "shSet_newStart");
+      const items = [{ k: "late", t: SH_RK.late }, { k: "private", t: SH_RK.private }]; items.push({ k: "other", t: SH_RK.other });
       h += '<div class="hd">Lý do</div>' + shChips(items, f.reasonKey, "shSet_reasonKey");
-      if (cur.started) h += '<div class="ft" style="text-align:left">Ca đã bắt đầu, chỉ chọn Đi làm muộn hoặc Khác.</div>';
       if (f.reasonKey === "other") h += shReasonBox("Ghi rõ lý do");
     }
     if (t === "ABSENT") {
