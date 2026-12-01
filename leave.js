@@ -1,4 +1,4 @@
-/* leave.js v3 (thêm segment Biểu đồ cho Admin, nối week.js) (thêm tab Đổi ca, nối shift.js) - Màn "Đăng ký nghỉ" của Mini App WAP. Nạp sau script chính trong index.html.
+/* leave.js v4 (tải trước danh sách chờ duyệt) (thêm segment Biểu đồ cho Admin, nối week.js) (thêm tab Đổi ca, nối shift.js) - Màn "Đăng ký nghỉ" của Mini App WAP. Nạp sau script chính trong index.html.
    Dùng các hàm có sẵn: S, api, esc, row, seg, toast, tap, haptic, navBar, render, closeLayer, $ */
 const LV = { week: "", pend: null, adm: null, sel: {}, busy: false, type: "OFF" };
 const LV_STATUS = { WAIT: ["Chờ duyệt", "orange"], APPROVED: ["Đã duyệt", "green"], REJECTED: ["Từ chối", "red"], CANCELED: ["Đã hủy", ""] };
@@ -12,6 +12,12 @@ function lvSegs(d) {
   if (S.me.isAdmin) items.push({ k: "chart", label: "Biểu đồ" });
   if (S.me.isAdmin) items.push({ k: "set", label: "Cài đặt" });
   return items;
+}
+/* Admin/giám sát: tải danh sách chờ duyệt (đơn nghỉ + đơn đổi ca) song song với leaveInit, đỡ phải chờ nối tiếp */
+function lvPrefetch() {
+  if (!(S.me.isAdmin || S.me.canTeam)) return;
+  if (!LV.pend && !LV.pendLoading && !LV.pendErr) lvLoadPend();
+  if (typeof SH !== "undefined" && !SH.pend && !SH.pendLoading && !SH.pendErr) shLoadPend();
 }
 function lvCur(d) {
   const items = lvSegs(d);

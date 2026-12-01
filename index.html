@@ -116,7 +116,7 @@
 <div id="tabs"></div>
 <div id="layer"></div>
 <div id="toast" class="toast"></div>
-<script src="leave.js?v=5"></script>
+<script src="leave.js?v=6"></script>
 <script src="shift.js?v=2"></script>
 <script src="week.js?v=1"></script>
 <script>
@@ -206,6 +206,7 @@ const LOADERS = { home: "home", approvals: "approvals", projects: "projects", co
 function goTab(tab) { tap(); S.tab = tab; S.stack = []; updateBack(); if (tab === "more" && !S.cache.more) S.cache.more = {}; render(); load(tab); if (tab === "more") botLoad(); window.scrollTo(0, 0); }
 async function load(tab) {
   if (!LOADERS[tab]) return;
+  if (tab === "leave" && typeof lvPrefetch === "function") lvPrefetch();
   try {
     const res = await api(LOADERS[tab], tab === "team" && S.supSel ? { sup: S.supSel } : (tab === "schedule" ? { week: S.schWeek || "" } : (tab === "leave" ? { week: LV.week || "" } : undefined)));
     if (!res.ok) { toast(res.message || "Lỗi tải dữ liệu"); return; }
