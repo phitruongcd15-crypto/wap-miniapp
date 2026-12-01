@@ -119,6 +119,7 @@
 <script src="leave.js?v=6"></script>
 <script src="shift.js?v=2"></script>
 <script src="week.js?v=1"></script>
+<script src="sales.js?v=1"></script>
 <script>
 /* ====================================================
    CẤU HÌNH: dán link /exec của Web App vào đây
@@ -180,7 +181,7 @@ const ICONS = {
   more: '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>'
 };
 const TABS = [["home", "Tổng quan"], ["approvals", "Chờ duyệt"], ["assign", "Giao việc"], ["team", "Việc giao team"], ["more", "Thêm"]];
-const MORE_SUB = ["projects", "compliance", "mine", "leave"];
+const MORE_SUB = ["projects", "compliance", "mine", "leave", "sales"];
 const TABS_MGR = [["mine", "Việc của tôi"], ["team", "Việc giao team"], ["assign", "Giao việc"], ["schedule", "Lịch làm"]];
 const TABS_STAFF = [["mine", "Việc của tôi"], ["schedule", "Lịch làm"]];
 ICONS.schedule = '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>';
@@ -203,7 +204,7 @@ function renderTabs() {
 
 /* ---------- Điều hướng ---------- */
 const LOADERS = { home: "home", approvals: "approvals", projects: "projects", compliance: "compliance", mine: "myTasks", team: "teamHome", schedule: "schedule", leave: "leaveInit" };
-function goTab(tab) { tap(); S.tab = tab; S.stack = []; updateBack(); if (tab === "more" && !S.cache.more) S.cache.more = {}; render(); load(tab); if (tab === "more") botLoad(); window.scrollTo(0, 0); }
+function goTab(tab) { tap(); S.tab = tab; S.stack = []; updateBack(); if (tab === "more" && !S.cache.more) S.cache.more = {}; if (tab === "sales" && !S.cache.sales) S.cache.sales = {}; render(); load(tab); if (tab === "more") botLoad(); window.scrollTo(0, 0); }
 async function load(tab) {
   if (!LOADERS[tab]) return;
   if (tab === "leave" && typeof lvPrefetch === "function") lvPrefetch();
@@ -232,6 +233,7 @@ async function openDetail(view, refresh) {
 }
 
 function render() {
+  if (typeof salesSync === "function") setTimeout(salesSync, 0);
   renderTabs();
   const top = S.stack[S.stack.length - 1];
   if (top) {
@@ -241,7 +243,7 @@ function render() {
   const d = S.cache[S.tab];
   const titles = { home: "Tổng quan", approvals: "Chờ duyệt", projects: "Dự án", compliance: "Nhắc nhở", mine: "Việc của tôi", team: "Việc giao team", more: "Thêm", schedule: "Lịch làm", leave: "Đăng ký nghỉ" };
   if (!d) { $("app").innerHTML = skeleton(titles[S.tab]); return; }
-  const fn = { home: viewHome, approvals: viewApprovals, projects: viewProjects, compliance: viewCompliance, mine: viewMine, team: viewTeam, more: viewMore, schedule: viewSchedule, leave: viewLeave }[S.tab];
+  const fn = { home: viewHome, approvals: viewApprovals, projects: viewProjects, compliance: viewCompliance, mine: viewMine, team: viewTeam, more: viewMore, schedule: viewSchedule, leave: viewLeave, sales: viewSales }[S.tab];
   let html = fn(d);
   if (S.me && S.me.isAdmin && MORE_SUB.indexOf(S.tab) >= 0) html = html.replace('<div class="nav">', '<div class="nav" style="justify-content:space-between"><button onclick="goTab(\'more\')">‹ Thêm</button>');
   $("app").innerHTML = html;
@@ -424,6 +426,7 @@ function viewMore() {
     row({ title: "Nhắc nhở", sub: "Sổ nhắc nhở 30 ngày gần nhất", onclick: "goTab('compliance')" }) +
     row({ title: "Việc của tôi", sub: "Việc giao cho chính bạn", onclick: "goTab('mine')" }) +
     row({ title: "Đăng ký nghỉ", sub: "Duyệt đơn, khóa tuần, cấm ngày", onclick: "goTab('leave')" }) +
+    row({ title: "Doanh số", sub: "Dashboard doanh số (chỉ Admin)", onclick: "goTab('sales')" }) +
     row({ title: "Chưa nhắn riêng cho bot", sub: "Nhân viên chưa bấm Start với bot", right: nb ? String(nb) : "", tone: nb ? "orange" : "", onclick: "openNoBot()" }) +
     '</div><div class="grp">' +
     row({ title: "Lịch làm việc", sub: "Lịch chốt của các nhóm", onclick: "push({type:'schedule',title:'Lịch làm'})" }) +
