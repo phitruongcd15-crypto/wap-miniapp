@@ -1,11 +1,11 @@
-/* sales.js v2 - "Doanh số" (chỉ Admin): nhúng trang winmart-dashboard vào Mini App WAP. Nạp sau week.js.
+/* sales.js v3 - "Doanh số" (chỉ Admin): nhúng trang winmart-dashboard vào Mini App WAP. Nạp sau week.js.
    Dùng: S, tap, haptic, toast, $, esc, goTab
    Cách hoạt động: trang dashboard (~12 MB) nằm trong 1 lớp phủ #salesBox gắn vào <body>, KHÔNG nằm trong #app,
    vì render() ghi đè #app liên tục và sẽ làm iframe tải lại. Chỉ tải khi Admin bấm "Mở dashboard".
    Trang dashboard cùng tên miền (phitruongcd15-crypto.github.io) nên sau này Mini App đọc được dữ liệu trong khung (salesWin). */
 const SALES_URL = "https://phitruongcd15-crypto.github.io/winmart-dashboard/";
 const SALES_WIDE_W = 820; /* bề ngang "Xem rộng" (px): trang chạy bố cục máy tính bảng rồi thu nhỏ vừa màn hình */
-const SL = { opened: false, t0: 0, tick: null, wide: false };
+const SL = { opened: false, t0: 0, tick: null, wide: false, blob: null, name: "" };
 
 /* index.html gọi viewSales qua bảng hàm; nội dung thật do lớp phủ vẽ nên #app để trống */
 function viewSales() { return ""; }
@@ -60,6 +60,7 @@ function salesOpen() {
     const r = $("salesReload"); if (r) r.style.visibility = "visible";
     const w = $("salesWide"); if (w) w.style.visibility = "visible";
     salesLayout();
+    salesHook();
     toast("Đã tải xong sau " + sec + " giây");
   };
   salesLayout();
@@ -99,6 +100,83 @@ function salesBack() { goTab("more"); }
 function salesWin() {
   const f = $("salesFrame");
   try { return f && f.contentWindow && f.contentWindow.document ? f.contentWindow : null; } catch (e) { return null; }
+}
+
+
+/* ===== v3: nút "tải PNG" của Dashboard trong Mini App =====
+   Trên iPhone, thẻ <a download> làm khung Dashboard kẹt. Ở đây chặn việc tải file PNG trong khung, thay bằng:
+   gửi ảnh vào NHÓM TEST (qua Apps Script, action salesPhoto, chỉ Admin) + nút "Lưu vào Ảnh" (chia sẻ của hệ điều hành).
+   Không sửa code Dashboard: chỉ móc vào cửa sổ khung (cùng tên miền) mỗi lần khung tải xong. */
+function salesHook() {
+  const w = salesWin();
+  if (!w || w.__wapHook) return;
+  try {
+    const blobs = {};
+    const oc = w.URL.createObjectURL.bind(w.URL);
+    w.URL.createObjectURL = function (b) { const u = oc(b); try { blobs[u] = b; } catch (e) {} return u; };
+    const A = w.HTMLAnchorElement.prototype, oclick = A.click;
+    A.click = function () {
+      const href = String(this.href || ""), b = blobs[href];
+      if (this.download && b && /image\/png/.test(b.type || "") ) { salesPhotoSend(b, this.download); return; }
+      return oclick.apply(this, arguments);
+    };
+    w.__wapHook = true;
+  } catch (e) {}
+}
+
+function salesBlobB64(b) {
+  return new Promise(function (ok, bad) {
+    const r = new FileReader();
+    r.onload = function () { ok(String(r.result || "")); };
+    r.onerror = function () { bad(new Error("read")); };
+    r.readAsDataURL(b);
+  });
+}
+
+async function salesPhotoSend(b, name) {
+  SL.blob = b; SL.name = name || "dashboard.png";
+  salesBar("Đang gửi ảnh vào nhóm test…", false);
+  try {
+    const dataUrl = await salesBlobB64(b);
+    const r = await api("salesPhoto", { png: dataUrl, cap: "📊 Ảnh từ Dashboard (Mini App) · " + SL.name });
+    if (r && r.ok) { haptic("success"); salesBar("✓ Đã gửi vào nhóm test", true); }
+    else { haptic("error"); salesBar("Gửi lỗi: " + ((r && r.message) || "không rõ"), true); }
+  } catch (e) {
+    haptic("error"); salesBar("Gửi lỗi: " + (e && e.message ? e.message : "mạng"), true);
+  }
+}
+
+/* Thanh nhỏ phía dưới khung: trạng thái gửi + nút Lưu vào Ảnh + Đóng */
+function salesBar(msg, done) {
+  let bar = $("salesBar");
+  const body = $("salesBody");
+  if (!body) return;
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "salesBar";
+    bar.style.cssText = "position:absolute;left:10px;right:10px;bottom:10px;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--card,#fff);color:var(--text);box-shadow:0 2px 12px rgba(0,0,0,.25);font-size:14px";
+    body.appendChild(bar);
+  }
+  let canShare = false;
+  try {
+    const f = new File([SL.blob], SL.name || "dashboard.png", { type: "image/png" });
+    canShare = !!(navigator.canShare && navigator.canShare({ files: [f] }));
+  } catch (e) {}
+  bar.innerHTML = '<span style="flex:1">' + esc(msg) + '</span>' +
+    (done && SL.blob && canShare ? '<button onclick="salesShare()" style="border:none;background:none;color:var(--blue);font-size:15px;padding:4px 6px">Lưu vào Ảnh</button>' : '') +
+    (done ? '<button onclick="salesBarClose()" style="border:none;background:none;color:var(--blue);font-size:15px;padding:4px 6px">Đóng</button>' : '');
+}
+function salesBarClose() { const b = $("salesBar"); if (b) b.remove(); }
+
+/* Phải gọi từ thao tác bấm nút (iOS yêu cầu) */
+async function salesShare() {
+  tap();
+  try {
+    const f = new File([SL.blob], SL.name || "dashboard.png", { type: "image/png" });
+    await navigator.share({ files: [f] });
+  } catch (e) {
+    if (!e || e.name !== "AbortError") toast("Máy không cho chia sẻ ảnh từ đây. Giữ ảnh trong nhóm test rồi chọn Lưu.");
+  }
 }
 
 /* Gọi sau mỗi lần render(): hiện lớp phủ khi đang ở tab Doanh số (Admin), ẩn ở nơi khác. Iframe vẫn giữ nguyên. */
