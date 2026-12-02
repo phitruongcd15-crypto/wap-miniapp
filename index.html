@@ -30,7 +30,13 @@
   .seg { margin: 0 16px 18px; background: var(--fill); border-radius: 9px; padding: 2px; display: grid; gap: 2px; }
   .seg button { border: none; background: none; border-radius: 7px; padding: 7px 2px; font-size: 13px; font-weight: 500; }
   .seg button.on { background: var(--segon); box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600; }
-  .hd { padding: 0 32px 6px; font-size: 13px; color: var(--head); text-transform: uppercase; letter-spacing: .2px; }
+  .hd { padding: 6px 32px 6px; font-size: 13px; font-weight: 700; color: var(--head); text-transform: uppercase; letter-spacing: .5px; }
+  .hd.rd { color: var(--red); } .hd.or { color: var(--orange); } .hd.bl { color: var(--blue); } .hd.gr { color: var(--green); }
+  .bdg { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; font-size: 13px; font-weight: 600; color: #fff; background: var(--red); display: inline-flex; align-items: center; justify-content: center; }
+  .mini { margin: 0 16px 14px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+  .mini div { background: var(--card); border-radius: 12px; padding: 10px 14px; }
+  .mini b { display: block; font-size: 26px; font-weight: 600; letter-spacing: -.5px; line-height: 1.15; }
+  .mini span { font-size: 13px; color: var(--sub); }
   .grp { margin: 0 16px 22px; background: var(--card); border-radius: 12px; overflow: hidden; }
   .cell { display: flex; align-items: center; gap: 12px; padding: 11px 16px; position: relative; min-height: 44px; width: 100%; border: none; background: none; text-align: left; font-size: 17px; }
   .cell + .cell::before, .cell + .lnk::before, .lnk + .cell::before, .blk + .cell::before, .cell + .blk::before, .blk + .blk::before, .lnk + .blk::before, .blk + .lnk::before, .acts::before { content: ""; position: absolute; left: 16px; right: 0; top: 0; height: .5px; background: var(--sep); }
@@ -41,17 +47,6 @@
   .s.wrap { white-space: normal; }
   .r { font-size: 15px; color: var(--sub); white-space: nowrap; }
   .chev { color: var(--chev); font-size: 22px; line-height: 1; margin-left: -4px; }
-  .ico { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex: none; }
-  .ico svg { width: 18px; height: 18px; }
-  .ico-blue { background: rgba(0,122,255,.14); color: var(--blue); }
-  .ico-green { background: rgba(52,199,89,.16); color: var(--green); }
-  .ico-orange { background: rgba(255,149,0,.16); color: var(--orange); }
-  .ico-red { background: rgba(255,59,48,.14); color: var(--red); }
-  .ico-purple { background: rgba(175,82,222,.14); color: var(--purple); }
-  .ico-gray { background: rgba(142,142,147,.18); color: var(--sub); }
-  .cell.hasico + .cell.hasico::before { left: 58px; }
-  .bdg { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; font-size: 13px; font-weight: 600; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
-  .bdg-red { background: var(--red); } .bdg-orange { background: var(--orange); }
   .red { color: var(--red) !important; } .orange { color: var(--orange) !important; } .green { color: var(--green) !important; } .blue { color: var(--blue) !important; } .purple { color: var(--purple) !important; }
   .lnk { display: block; width: 100%; border: none; background: none; text-align: left; color: var(--blue); font-size: 17px; padding: 12px 16px; position: relative; }
   .blk { padding: 12px 16px; position: relative; font-size: 15px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
@@ -69,7 +64,7 @@
   .acts .btn { font-size: 14px; }
   .btn.pri { background: var(--blue); color: #fff; }
   .btn.ok { background: var(--green); color: #fff; }
-  .btn.no { background: var(--fill); color: var(--red); }
+  .btn.no { background: var(--red); color: #fff; }
   .btn.plain { background: var(--fill); color: var(--text); }
   .btn:disabled { opacity: .5; }
   .r.blue { color: var(--blue); font-weight: 600; font-size: 18px; }
@@ -170,25 +165,11 @@ function skeleton(title) {
 }
 function navBar(extra) { return '<div class="nav">' + (extra || '<button onclick="reload()">Tải lại</button>') + '</div>'; }
 function chev() { return '<span class="chev">›</span>'; }
-const ROWICONS = {
-  projects: '<path d="M4 6h16M4 12h10M4 18h6"/>',
-  compliance: '<path d="M6 17v-6a6 6 0 0 1 12 0v6l2 2H4z"/><path d="M10 21h4"/>',
-  mine: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/>',
-  leave: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M10 14l4 4M14 14l-4 4"/>',
-  sales: '<path d="M5 20v-9M12 20V5M19 20v-7"/>',
-  nobot: '<path d="M4 5h16v11H9l-5 4z"/><path d="M3 3l18 18"/>',
-  schedule: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
-  staff: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.6 3.6-5.5 6.5-5.5s5.5 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .8 3.2 2.5 3.8 5.2"/>',
-  pause: '<path d="M9 5v14M15 5v14"/>',
-  play: '<path d="M7 5l12 7-12 7z"/>'
-};
 function row(o) {
-  const cls = 'cell' + (o.icon ? ' hasico' : '');
-  const tag = o.onclick ? 'button class="' + cls + '" onclick="' + o.onclick + '"' : 'div class="' + cls + '"';
+  const tag = o.onclick ? 'button class="cell" onclick="' + o.onclick + '"' : 'div class="cell"';
   const end = o.onclick ? "button" : "div";
-  const ico = o.icon ? '<span class="ico ico-' + (o.ic || 'gray') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ROWICONS[o.icon] + '</svg></span>' : '';
-  const right = o.right ? (o.badge ? '<span class="bdg bdg-' + (o.tone || 'red') + '">' + esc(o.right) + '</span>' : '<span class="r ' + (o.tone || '') + '">' + esc(o.right) + '</span>') : '';
-  return '<' + tag + '>' + ico + '<div class="txt"><div class="t">' + esc(o.title) + '</div>' + (o.sub ? '<div class="s' + (o.wrap ? ' wrap' : '') + '">' + esc(o.sub) + '</div>' : '') + (o.extra || '') + '</div>' + right + (o.onclick ? chev() : '') + '</' + end + '>';
+  const right = o.right ? (o.badge ? '<span class="bdg">' + esc(o.right) + '</span>' : '<span class="r ' + (o.tone || '') + '">' + esc(o.right) + '</span>') : '';
+  return '<' + tag + '><div class="txt"><div class="t">' + esc(o.title) + '</div>' + (o.sub ? '<div class="s' + (o.wrap ? ' wrap' : '') + '">' + esc(o.sub) + '</div>' : '') + (o.extra || '') + '</div>' + right + (o.onclick ? chev() : '') + '</' + end + '>';
 }
 function seg(key, items) {
   const cur = S.seg[key];
@@ -208,8 +189,8 @@ const ICONS = {
 };
 const TABS = [["home", "Tổng quan"], ["approvals", "Chờ duyệt"], ["assign", "Giao việc"], ["team", "Việc giao team"], ["more", "Thêm"]];
 const MORE_SUB = ["projects", "compliance", "mine", "leave", "sales"];
-const TABS_MGR = [["mine", "Việc của tôi"], ["team", "Việc giao team"], ["assign", "Giao việc"], ["schedule", "Lịch làm"]];
-const TABS_STAFF = [["mine", "Việc của tôi"], ["schedule", "Lịch làm"]];
+const TABS_MGR = [["mine", "Việc của tôi"], ["team", "Việc giao team"], ["assign", "Giao việc"], ["schedule", "Lịch làm việc"]];
+const TABS_STAFF = [["mine", "Việc của tôi"], ["schedule", "Lịch làm việc"]];
 ICONS.schedule = '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>';
 ICONS.leave = '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/>';
 ICONS.assign = '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>';
@@ -267,7 +248,7 @@ function render() {
     return;
   }
   const d = S.cache[S.tab];
-  const titles = { home: "Tổng quan", approvals: "Chờ duyệt", projects: "Dự án", compliance: "Nhắc nhở", mine: "Việc của tôi", team: "Việc giao team", more: "Thêm", schedule: "Lịch làm", leave: "Đăng ký nghỉ" };
+  const titles = { home: "Tổng quan", approvals: "Chờ duyệt", projects: "Dự án", compliance: "Nhắc nhở", mine: "Việc của tôi", team: "Việc giao team", more: "Thêm", schedule: "Lịch làm việc", leave: "Đăng ký nghỉ" };
   if (!d) { $("app").innerHTML = skeleton(titles[S.tab]); return; }
   const fn = { home: viewHome, approvals: viewApprovals, projects: viewProjects, compliance: viewCompliance, mine: viewMine, team: viewTeam, more: viewMore, schedule: viewSchedule, leave: viewLeave, sales: viewSales }[S.tab];
   let html = fn(d);
@@ -278,25 +259,24 @@ function render() {
 /* ---------- Danh sách việc (của tôi / của 1 người trong team) ---------- */
 function taskList(d, key, title, owner, footer) {
   const c = d.counts;
-  if (!S.seg[key]) S.seg[key] = c.overdue ? "overdue" : c.today ? "today" : c.upcoming ? "upcoming" : c.pending ? "pending" : "overdue";
   const parts = [];
   if (c.overdue) parts.push(c.overdue + " quá hạn");
   if (c.today) parts.push(c.today + " hôm nay");
   parts.push("cập nhật " + d.updated);
-  const labels = { overdue: "Quá hạn", today: "Hôm nay", upcoming: "Sắp tới", pending: "Chờ duyệt" };
-  const k = S.seg[key];
-  const list = d[k];
-  let body = "";
-  if (!list.length) {
-    body = '<div class="empty">' + (k === "overdue" ? "Không có việc quá hạn 👍" : "Không có việc nào") + '</div>';
-  } else {
-    body = '<div class="hd">' + labels[k] + '</div><div class="grp">' + list.map(it =>
+  const secs = [["overdue", "Quá hạn", "rd"], ["today", "Hôm nay", "or"], ["pending", "Chờ duyệt", "bl"], ["upcoming", "Sắp tới", ""]];
+  let body = '<div class="mini"><div><b class="red">' + (c.overdue || 0) + '</b><span>Quá hạn</span></div><div><b class="orange">' + (c.today || 0) + '</b><span>Đến hạn hôm nay</span></div></div>';
+  let any = false;
+  secs.forEach(function (sec) {
+    const list = d[sec[0]] || [];
+    if (!list.length) return;
+    any = true;
+    body += '<div class="hd ' + sec[2] + '">' + sec[1] + '</div><div class="grp">' + list.map(it =>
       row({ title: it.title, sub: it.sub, extra: it.checkin ? '<div class="s orange">Chờ trả lời báo cáo tiến độ</div>' : '', right: it.right, tone: it.tone, onclick: "push({type:'task',id:'" + it.id + "',title:'Chi tiết việc'})" }) +
-      (owner && (k === "overdue" || k === "today") && it.link ? '<button class="lnk" onclick="openLink(\'' + esc(it.link) + '\', true)">Mở tin giao việc để báo cáo</button>' : '')
+      (owner && (sec[0] === "overdue" || sec[0] === "today") && it.link ? '<button class="lnk" onclick="openLink(\'' + esc(it.link) + '\', true)">Mở tin giao việc để báo cáo</button>' : '')
     ).join("") + '</div>';
-  }
-  return navBar() + '<div class="lt">' + esc(title) + '</div><div class="subt">' + esc(parts.join(" · ")) + '</div>' +
-    seg(key, Object.keys(labels).map(x => ({ k: x, label: labels[x] + (c[x] ? " " + c[x] : "") }))) + body +
+  });
+  if (!any) body += '<div class="empty">Không có việc nào</div>';
+  return navBar() + '<div class="lt">' + esc(title) + '</div><div class="subt">' + esc(parts.join(" · ")) + '</div>' + body +
     '<div class="ft">' + footer + '</div>';
 }
 
@@ -362,7 +342,7 @@ function viewTeam(d) {
 
 /* ---------- Admin: Thêm ---------- */
 /* ---------- Lịch làm việc ---------- */
-let SCH = { group: "", block: "", week: "" };
+let SCH = { group: "", block: "", week: "", mine: false };
 const SCH_DAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 function schTimes(c) { return String(c || "").match(/\d{1,2}:\d{2}/g) || []; }
 function schParse(code) {
@@ -390,7 +370,7 @@ function schLabelDay(week, i) { const x = schDate(week, i); return x.getDate() +
 function viewSchedule(d) {
   const top = S.stack[S.stack.length - 1];
   const nav = top ? navBar() : "";
-  let h = nav + '<div class="lt">Lịch làm</div>';
+  let h = nav + '<div class="lt">Lịch làm việc</div>';
   if (!d.linked) return h + '<div class="empty"><b>Chưa có lịch</b>' + esc(d.message || "") + '</div>';
   const wi = d.weeks.findIndex(function (w) { return w.week === d.week; });
   h += '<div class="chips three" style="align-items:center"><button class="chip" onclick="schGo(\'' + (wi > 0 ? d.weeks[wi - 1].week : "") + '\')" ' + (wi > 0 ? "" : 'style="opacity:.35"') + '>‹</button>' +
@@ -401,9 +381,15 @@ function viewSchedule(d) {
   if (gi < 0) { gi = Math.max(0, d.groups.findIndex(function (g) { return g.mine; })); SCH.group = d.groups[gi].code; SCH.block = d.groups[gi].myBlock || ""; }
   const g = d.groups[gi];
   if (d.groups.length > 1) h += '<div class="chips">' + d.groups.map(function (x) { return '<button class="chip ' + (x.code === g.code ? 'on' : '') + '" onclick="schPickGroup(\'' + esc(x.code) + '\')">' + esc(x.name) + '</button>'; }).join("") + '</div>';
-  if (g.blocks.length > 1) h += '<div class="chips"><button class="chip ' + (!SCH.block ? 'on' : '') + '" onclick="schPickBlock(\'\')">Cả quầy</button>' + g.blocks.map(function (b, i) { return '<button class="chip ' + (SCH.block === b ? 'on' : '') + '" onclick="schPickBlock(' + i + ')">' + esc(b) + '</button>'; }).join("") + '</div>';
+  const hasMe = g.rows.some(function (r) { return r.me; });
+  const qName = "Quầy " + String(g.name || "").replace(/^Nhóm\s+/i, "");
+  if (hasMe || g.blocks.length > 1) {
+    h += '<div class="chips">' + (hasMe ? '<button class="chip ' + (SCH.mine ? 'on' : '') + '" onclick="schPickMine()">Của tôi</button>' : '') +
+      (g.blocks.length > 1 ? g.blocks.map(function (b, i) { return '<button class="chip ' + (!SCH.mine && SCH.block === b ? 'on' : '') + '" onclick="schPickBlock(' + i + ')">Khối ' + esc(b) + '</button>'; }).join("") : '') +
+      '<button class="chip ' + (!SCH.mine && !SCH.block ? 'on' : '') + '" onclick="schPickBlock(\'\')">' + esc(g.blocks.length > 1 ? qName : (g.name || "Cả nhóm")) + '</button></div>';
+  }
   if (!g.hasData) return h + '<div class="empty"><b>Chưa có lịch chốt</b>Nhóm này chưa có lịch cho tuần này.</div>';
-  const rows = g.rows.map(function (r, i) { return { r: r, i: i }; }).filter(function (x) { return !SCH.block || x.r.block === SCH.block || x.r.me; });
+  const rows = g.rows.map(function (r, i) { return { r: r, i: i }; }).filter(function (x) { return SCH.mine ? x.r.me : (!SCH.block || x.r.block === SCH.block || x.r.me); }).sort(function (a, b) { return (b.r.me ? 1 : 0) - (a.r.me ? 1 : 0) || a.i - b.i; });
   let t = '<table class="sch"><colgroup><col style="width:64px">' + '<col>'.repeat(7) + '</colgroup><tr><th></th>' +
     SCH_DAYS.map(function (n, i) { return '<th class="' + (i === d.todayIdx ? 'td' : '') + '">' + n + '<br>' + schLabelDay(d.week, i) + '</th>'; }).join("") + '</tr>';
   let lastBlock = null;
@@ -416,8 +402,9 @@ function viewSchedule(d) {
   return h + '<div class="grp" style="padding:4px 0">' + t + '</div><div class="ft">Chạm ô xem đủ ca, chạm tên xem lịch 7 ngày. Cột xanh là hôm nay.</div>';
 }
 function schData() { const top = S.stack[S.stack.length - 1]; return top && top.type === "schedule" ? top.data : S.cache.schedule; }
-function schPickGroup(code) { tap(); const d = schData(); const g = d.groups.find(function (x) { return x.code === code; }); SCH.group = code; SCH.block = g && g.mine ? (g.myBlock || "") : ""; render(); }
-function schPickBlock(i) { tap(); const d = schData(); const g = d.groups.find(function (x) { return x.code === SCH.group; }); SCH.block = i === "" ? "" : (g.blocks[i] || ""); render(); }
+function schPickGroup(code) { tap(); SCH.mine = false; const d = schData(); const g = d.groups.find(function (x) { return x.code === code; }); SCH.group = code; SCH.block = g && g.mine ? (g.myBlock || "") : ""; render(); }
+function schPickMine() { tap(); SCH.mine = true; render(); }
+function schPickBlock(i) { tap(); SCH.mine = false; const d = schData(); const g = d.groups.find(function (x) { return x.code === SCH.group; }); SCH.block = i === "" ? "" : (g.blocks[i] || ""); render(); }
 async function schGo(week) {
   if (!week) return;
   tap();
@@ -449,23 +436,23 @@ function viewMore() {
   const nb = (S.cache.home && S.cache.home.stats && S.cache.home.stats.noBot) || 0;
   return navBar('<span></span>') + '<div class="lt">Thêm</div><div class="subt">Quản trị</div>' +
     '<div class="hd">Công việc</div><div class="grp">' +
-    row({ icon: "projects", ic: "blue", title: "Dự án", sub: "Việc nhiều bước", onclick: "goTab('projects')" }) +
-    row({ icon: "compliance", ic: "orange", title: "Nhắc nhở", sub: "Sổ nhắc nhở 30 ngày gần nhất", onclick: "goTab('compliance')" }) +
-    row({ icon: "mine", ic: "green", title: "Việc của tôi", sub: "Việc giao cho chính bạn", onclick: "goTab('mine')" }) +
+    row({ title: "Dự án", sub: "Việc nhiều bước", onclick: "goTab('projects')" }) +
+    row({ title: "Nhắc nhở", sub: "Sổ nhắc nhở 30 ngày gần nhất", onclick: "goTab('compliance')" }) +
+    row({ title: "Việc của tôi", sub: "Việc giao cho chính bạn", onclick: "goTab('mine')" }) +
     '</div><div class="hd">Quản trị</div><div class="grp">' +
-    row({ icon: "leave", ic: "blue", title: "Đăng ký nghỉ", sub: "Duyệt đơn, khóa tuần, cấm ngày", onclick: "goTab('leave')" }) +
-    row({ icon: "sales", ic: "green", title: "Doanh số", sub: "Dashboard doanh số (chỉ Admin)", onclick: "goTab('sales')" }) +
-    row({ icon: "nobot", ic: "red", title: "Chưa nhắn riêng cho bot", sub: "Nhân viên chưa bấm Start với bot", right: nb ? String(nb) : "", tone: "red", badge: true, onclick: "openNoBot()" }) +
+    row({ title: "Đăng ký nghỉ", sub: "Duyệt đơn, khóa tuần, cấm ngày", onclick: "goTab('leave')" }) +
+    row({ title: "Doanh số", sub: "Dashboard doanh số (chỉ Admin)", onclick: "goTab('sales')" }) +
+    row({ title: "Chưa nhắn riêng cho bot", sub: "Nhân viên chưa bấm Start với bot", right: nb ? String(nb) : "", badge: true, onclick: "openNoBot()" }) +
     '</div><div class="hd">Nhân sự</div><div class="grp">' +
-    row({ icon: "schedule", ic: "purple", title: "Lịch làm việc", sub: "Lịch chốt của các nhóm", onclick: "push({type:'schedule',title:'Lịch làm'})" }) +
-    row({ icon: "staff", ic: "gray", title: "Nhân sự và cấp bậc", sub: "Cấp, quản lý trực tiếp, mã nhân viên", onclick: "push({type:'staff',title:'Nhân sự'})" }) +
-    '</div><div class="hd">Khẩn cấp</div><div class="grp">' + viewBotRow() + '</div>' +
+    row({ title: "Lịch làm việc", sub: "Lịch chốt của các nhóm", onclick: "push({type:'schedule',title:'Lịch làm việc'})" }) +
+    row({ title: "Nhân sự và cấp bậc", sub: "Cấp, quản lý trực tiếp, mã nhân viên", onclick: "push({type:'staff',title:'Nhân sự'})" }) +
+    '</div><div class="hd rd">Khẩn cấp</div><div class="grp">' + viewBotRow() + '</div>' +
     '<div class="ft">Các chức năng quản trị khác sẽ được thêm vào đây.</div>';
 }
 function viewBotRow() {
   const b = S.cache.more && S.cache.more.bot;
-  if (!b) return row({ icon: "pause", ic: "gray", title: "Tạm dừng bot khẩn cấp", sub: "Đang kiểm tra trạng thái…" });
-  return row({ icon: b.paused ? "play" : "pause", ic: b.paused ? "green" : "red", title: b.paused ? "Bật lại bot" : "Tạm dừng bot khẩn cấp", sub: b.paused ? ("Đang dừng từ " + (b.since || "") + (b.by ? " (" + b.by + ")" : "")) : "Dừng nhận tin, đồng bộ, nhắc việc và gửi tin", right: b.paused ? "ĐANG DỪNG" : "Đang chạy", tone: b.paused ? "red" : "green", onclick: "botToggle()" });
+  if (!b) return row({ title: "Tạm dừng bot khẩn cấp", sub: "Đang kiểm tra trạng thái…" });
+  return row({ title: b.paused ? "Bật lại bot" : "Tạm dừng bot khẩn cấp", sub: b.paused ? ("Đang dừng từ " + (b.since || "") + (b.by ? " (" + b.by + ")" : "")) : "Dừng nhận tin, đồng bộ, nhắc việc và gửi tin", right: b.paused ? "ĐANG DỪNG" : "Đang chạy", tone: b.paused ? "red" : "green", onclick: "botToggle()" });
 }
 
 /* ---------- Admin: Nhân sự và cấp bậc ---------- */
@@ -823,7 +810,7 @@ function viewHome(d) {
     '<button class="st" onclick="openList(\'today\',\'Đến hạn hôm nay\')"><b class="orange">' + s.dueToday + '</b><span>Đến hạn hôm nay ›</span></button>' +
     '<button class="st" onclick="openList(\'done\',\'Hoàn thành hôm nay\')"><b class="green">' + s.completedToday + '</b><span>Hoàn thành hôm nay ›</span></button></div>';
   h += '<div class="hd">Cần xử lý</div><div class="grp">' + (d.issues.length ? d.issues.map(i => row({ title: i.title, sub: i.sub, right: i.right, onclick: i.go ? "goTab('" + i.go + "')" : "" })).join("") : '<div class="cell"><div class="txt"><div class="t green">Không có vấn đề</div></div></div>') + '</div>';
-  if (d.overdue.length) h += '<div class="hd">Quá hạn lâu nhất</div><div class="grp">' + d.overdue.map(o => row({ title: o.title, sub: o.sub, right: o.right, tone: "red", onclick: "push({type:'task',id:'" + o.id + "',title:'Chi tiết việc'})" })).join("") + '</div>';
+  if (d.overdue.length) h += '<div class="hd rd">Quá hạn lâu nhất</div><div class="grp">' + d.overdue.map(o => row({ title: o.title, sub: o.sub, right: o.right, tone: "red", onclick: "push({type:'task',id:'" + o.id + "',title:'Chi tiết việc'})" })).join("") + '</div>';
   return h;
 }
 
