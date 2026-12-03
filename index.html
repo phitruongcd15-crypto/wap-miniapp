@@ -6,7 +6,7 @@
 <title>Mini App</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  /* WAP Mini App · Gói 5 · phiên bản 1.4 (giao việc trên Mini App; phân quyền nhiều cấp: Việc giao team, Nhân sự; tên hiển thị "Mini App"; nút báo cáo đóng app) · phong cách tối giản kiểu iOS */
+  /* WAP Mini App · Gói 5 · phiên bản 1.5 (poster công việc cho Admin; giao việc trên Mini App; phân quyền nhiều cấp: Việc giao team, Nhân sự; tên hiển thị "Mini App"; nút báo cáo đóng app) · phong cách tối giản kiểu iOS */
   :root {
     --bg: #f2f2f7; --card: #ffffff; --text: #000000; --sub: #8e8e93; --head: #6d6d72;
     --sep: #c6c6c8; --blue: #007aff; --red: #ff3b30; --orange: #ff9500; --green: #34c759; --purple: #af52de;
@@ -126,6 +126,7 @@
 <script src="shift.js?v=2"></script>
 <script src="week.js?v=1"></script>
 <script src="sales.js?v=3"></script>
+<script src="poster.js?v=1"></script>
 <script>
 /* ====================================================
    CẤU HÌNH: dán link /exec của Web App vào đây
@@ -188,7 +189,7 @@ const ICONS = {
   more: '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>'
 };
 const TABS = [["home", "Tổng quan"], ["approvals", "Chờ duyệt"], ["assign", "Giao việc"], ["team", "Việc giao team"], ["more", "Thêm"]];
-const MORE_SUB = ["projects", "compliance", "mine", "leave", "sales"];
+const MORE_SUB = ["projects", "compliance", "mine", "leave", "sales", "poster"];
 const TABS_MGR = [["mine", "Việc của tôi"], ["team", "Việc giao team"], ["assign", "Giao việc"], ["schedule", "Lịch làm việc"]];
 const TABS_STAFF = [["mine", "Việc của tôi"], ["schedule", "Lịch làm việc"]];
 ICONS.schedule = '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>';
@@ -210,7 +211,7 @@ function renderTabs() {
 }
 
 /* ---------- Điều hướng ---------- */
-const LOADERS = { home: "home", approvals: "approvals", projects: "projects", compliance: "compliance", mine: "myTasks", team: "teamHome", schedule: "schedule", leave: "leaveInit" };
+const LOADERS = { home: "home", approvals: "approvals", projects: "projects", compliance: "compliance", mine: "myTasks", team: "teamHome", schedule: "schedule", leave: "leaveInit", poster: "posterInit" };
 function goTab(tab) { tap(); S.tab = tab; S.stack = []; updateBack(); if (tab === "more" && !S.cache.more) S.cache.more = {}; if (tab === "sales" && !S.cache.sales) S.cache.sales = {}; render(); load(tab); if (tab === "more") botLoad(); window.scrollTo(0, 0); }
 async function load(tab) {
   if (!LOADERS[tab]) return;
@@ -248,9 +249,9 @@ function render() {
     return;
   }
   const d = S.cache[S.tab];
-  const titles = { home: "Tổng quan", approvals: "Chờ duyệt", projects: "Dự án", compliance: "Nhắc nhở", mine: "Việc của tôi", team: "Việc giao team", more: "Thêm", schedule: "Lịch làm việc", leave: "Đăng ký nghỉ" };
+  const titles = { home: "Tổng quan", approvals: "Chờ duyệt", projects: "Dự án", compliance: "Nhắc nhở", mine: "Việc của tôi", team: "Việc giao team", more: "Thêm", schedule: "Lịch làm việc", leave: "Đăng ký nghỉ", poster: "Poster công việc" };
   if (!d) { $("app").innerHTML = skeleton(titles[S.tab]); return; }
-  const fn = { home: viewHome, approvals: viewApprovals, projects: viewProjects, compliance: viewCompliance, mine: viewMine, team: viewTeam, more: viewMore, schedule: viewSchedule, leave: viewLeave, sales: viewSales }[S.tab];
+  const fn = { home: viewHome, approvals: viewApprovals, projects: viewProjects, compliance: viewCompliance, mine: viewMine, team: viewTeam, more: viewMore, schedule: viewSchedule, leave: viewLeave, sales: viewSales, poster: viewPoster }[S.tab];
   let html = fn(d);
   if (S.me && S.me.isAdmin && MORE_SUB.indexOf(S.tab) >= 0) html = html.replace('<div class="nav">', '<div class="nav" style="justify-content:space-between"><button onclick="goTab(\'more\')">‹ Thêm</button>');
   $("app").innerHTML = html;
@@ -442,6 +443,7 @@ function viewMore() {
     '</div><div class="hd">Quản trị</div><div class="grp">' +
     row({ title: "Đăng ký nghỉ", sub: "Duyệt đơn, khóa tuần, cấm ngày", onclick: "goTab('leave')" }) +
     row({ title: "Doanh số", sub: "Dashboard doanh số (chỉ Admin)", onclick: "goTab('sales')" }) +
+row({ title: "Poster công việc", sub: "Ảnh timeline việc chưa xong theo người (chỉ Admin)", onclick: "goTab('poster')" }) +
     row({ title: "Chưa nhắn riêng cho bot", sub: "Nhân viên chưa bấm Start với bot", right: nb ? String(nb) : "", badge: true, onclick: "openNoBot()" }) +
     '</div><div class="hd">Nhân sự</div><div class="grp">' +
     row({ title: "Lịch làm việc", sub: "Lịch chốt của các nhóm", onclick: "push({type:'schedule',title:'Lịch làm việc'})" }) +
