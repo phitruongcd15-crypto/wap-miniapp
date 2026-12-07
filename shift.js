@@ -221,7 +221,8 @@ function shViewWait() {
   let h = '<div class="hd">Đơn đổi ca</div><div class="grp">' + SH.pend.map(function (x, i) {
     const on = !!SH.sel[x.id];
     const warn = (x.warns || []).map(function (w) { return (w.lv === "r" ? "🔴 " : w.lv === "w" ? "🟠 " : "") + w.t; }).join(" ");
-    return '<button class="cell" onclick="shTick(' + i + ')"><div class="txt"><div class="t">' + (on ? "☑︎ " : "☐ ") + esc(x.name) + ' · ' + esc(x.typeLabel) + '</div><div class="s wrap">' + esc(x.desc + " · " + x.block + (x.reason ? " · " + x.reason : "") + (x.mineTurn ? "" : " · đang chờ " + x.waiting)) + (warn ? "\n" + esc(warn) : "") + '</div></div></button>';
+    const yel = lvYellow(x);
+    return '<button class="cell" onclick="shTick(' + i + ')"' + (yel ? ' style="background:rgba(255,204,0,.2)"' : '') + '><div class="txt"><div class="t">' + (on ? "☑︎ " : "☐ ") + esc(x.name) + ' · ' + esc(x.typeLabel) + lvTag(x) + '</div><div class="s wrap">' + esc(x.desc + " · " + x.block + (x.reason ? " · " + x.reason : "") + (yel ? " · 🟡 Chờ LV1 " + x.waiting + lvHrs(x) : (x.mineTurn ? "" : " · đang chờ " + x.waiting))) + (x.flag ? "\n🔴 " + esc(x.flag.text) : "") + (warn ? "\n" + esc(warn) : "") + '</div></div></button>';
   }).join("") + '</div>';
   h += '<div class="acts" style="padding:0 16px 8px"><button class="btn ok" onclick="shDecide(\'approve\')"' + (n ? "" : " disabled") + '>Duyệt đã chọn' + (n ? " (" + n + ")" : "") + '</button><button class="btn no" onclick="shReject()"' + (n ? "" : " disabled") + '>Từ chối</button></div>';
   return h + '<div class="ft">Chạm từng dòng để chọn. Dòng 🔴 🟠 là đơn có cảnh báo định mức.</div>';

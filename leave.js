@@ -1,4 +1,4 @@
-/* leave.js v4 (tải trước danh sách chờ duyệt) (thêm segment Biểu đồ cho Admin, nối week.js) (thêm tab Đổi ca, nối shift.js) - Màn "Đăng ký nghỉ" của Mini App WAP. Nạp sau script chính trong index.html.
+/* leave.js v5 (nhãn vàng chờ LV1, thẻ đỏ ngày hạn chế/lễ) (tải trước danh sách chờ duyệt) (thêm segment Biểu đồ cho Admin, nối week.js) (thêm tab Đổi ca, nối shift.js) - Màn "Đăng ký nghỉ" của Mini App WAP. Nạp sau script chính trong index.html.
    Dùng các hàm có sẵn: S, api, esc, row, seg, toast, tap, haptic, navBar, render, closeLayer, $ */
 const LV = { week: "", pend: null, adm: null, sel: {}, busy: false, type: "OFF" };
 const LV_STATUS = { WAIT: ["Chờ duyệt", "orange"], APPROVED: ["Đã duyệt", "green"], REJECTED: ["Từ chối", "red"], CANCELED: ["Đã hủy", ""] };
@@ -160,13 +160,20 @@ function lvCancel(id) {
 }
 
 /* ---- Duyệt ---- */
+
+/* Nhãn cho dòng chờ duyệt: thẻ đỏ (Thứ 7, Chủ nhật, Ngày lễ), nền vàng khi Admin xem đơn còn chờ LV1 */
+function lvTag(x) {
+  return x.flag ? ' <span style="font-size:12px;font-weight:600;color:var(--red);background:rgba(255,59,48,.12);padding:1px 6px;border-radius:6px;margin-left:4px">' + esc(x.flag.short) + '</span>' : "";
+}
+function lvYellow(x) { return !!(S.me.isAdmin && x.stage === "Giám sát"); }
+function lvHrs(x) { return x.hrs >= 1 ? " · " + Math.floor(x.hrs) + " giờ" : ""; }
 function lvViewWait() {
   if (!LV.pend) return LV.pendErr ? '<div class="empty"><b>Không tải được</b>Chạm Tải lại hoặc đổi tab rồi quay lại.</div>' : '<div class="grp"><div class="cell"><div class="txt"><div class="sk" style="width:60%"></div></div></div></div>';
   if (!LV.pend.length) return '<div class="empty"><b>Không có đơn chờ</b>Các đơn đến lượt bạn sẽ hiện ở đây.</div>';
   const n = Object.keys(LV.sel).filter(function (k) { return LV.sel[k]; }).length;
   let h = '<div class="grp">' + LV.pend.map(function (x, i) {
     const on = !!LV.sel[x.id];
-    return '<button class="cell" onclick="lvTick(' + i + ')"><div class="txt"><div class="t">' + (on ? "☑︎ " : "☐ ") + esc(x.name) + ' · ' + esc(x.label) + '</div><div class="s wrap">' + esc(x.typeLabel + " · " + x.block + (x.weekend ? " · Ngày hạn chế" : "") + (x.reason ? " · " + x.reason : "") + (x.mineTurn ? "" : " · đang chờ " + x.waiting)) + '</div></div></button>';
+    return '<button class="cell" onclick="lvTick(' + i + ')"' + (lvYellow(x) ? ' style="background:rgba(255,204,0,.2)"' : '') + '><div class="txt"><div class="t">' + (on ? "☑︎ " : "☐ ") + esc(x.name) + ' · ' + esc(x.label) + lvTag(x) + '</div><div class="s wrap">' + esc(x.typeLabel + " · " + x.block + (x.reason ? " · " + x.reason : "") + (lvYellow(x) ? " · 🟡 Chờ LV1 " + x.waiting + lvHrs(x) : (x.mineTurn ? "" : " · đang chờ " + x.waiting))) + (x.flag ? "\n🔴 " + esc(x.flag.text) : "") + '</div></div></button>';
   }).join("") + '</div>';
   h += '<div class="acts" style="padding:0 16px 8px"><button class="btn ok" onclick="lvDecide(\'sel\')"' + (n ? "" : " disabled") + '>Duyệt đã chọn' + (n ? " (" + n + ")" : "") + '</button><button class="btn no" onclick="lvReject()"' + (n ? "" : " disabled") + '>Từ chối</button></div>';
   h += '<div class="acts" style="padding:0 16px 12px"><button class="btn plain" onclick="lvDecide(\'all\')">Duyệt tất cả (' + LV.pend.length + ')</button></div>';
