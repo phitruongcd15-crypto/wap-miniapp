@@ -270,7 +270,22 @@ function ckRender() {
   const rows = CK.list.map(function (u) {
     return row({ title: u.name, sub: (u.hasChat ? "" : "Chưa nhắn riêng với bot"), right: u.on ? "Bật" : "Tắt", tone: u.on ? "" : "red", onclick: "ckToggle('" + u.id + "')" });
   }).join("");
-  lvSheet("Nhắc chấm công (" + on + "/" + CK.list.length + " người bật)", '<div class="grp">' + rows + '</div><div class="acts" style="padding:0 16px 12px"><button class="btn plain" onclick="closeLayer()">Đóng</button></div>');
+  const all = '<div class="acts" style="padding:0 16px 12px"><button class="btn plain" onclick="ckAll(true)">Bật tất cả</button><button class="btn plain" onclick="ckAll(false)">Tắt tất cả</button></div>';
+  lvSheet("Nhắc chấm công (" + on + "/" + CK.list.length + " người bật)", all + '<div class="grp">' + rows + '</div><div class="acts" style="padding:0 16px 12px"><button class="btn plain" onclick="closeLayer()">Đóng</button></div>');
+}
+function ckAll(want) {
+  if (CK.busy) return;
+  const n = CK.list.length;
+  lvConfirm((want ? "Bật" : "Tắt") + " nhắc chấm công cho " + n + " người?", async function () {
+    if (CK.busy) return; CK.busy = true; tap();
+    lvWait("Đang cập nhật", "Vài giây, bạn không cần bấm lại.");
+    try {
+      const r = await api("clockinSetAll", { on: want });
+      if (r.ok) { CK.list = r.data.items; haptic("success"); toast(want ? "Đã bật cho tất cả" : "Đã tắt cho tất cả"); }
+      else { haptic("error"); toast(r.message || "Không đổi được"); }
+    } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); }
+    CK.busy = false; ckRender();
+  });
 }
 async function ckOpen() {
   tap(); lvWait("Đang lấy danh sách", "Vài giây.");
