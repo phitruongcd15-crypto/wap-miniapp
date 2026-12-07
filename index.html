@@ -122,8 +122,8 @@
 <div id="tabs"></div>
 <div id="layer"></div>
 <div id="toast" class="toast"></div>
-<script src="leave.js?v=6"></script>
-<script src="shift.js?v=5"></script>
+<script src="leave.js?v=7"></script>
+<script src="shift.js?v=6"></script>
 <script src="week.js?v=1"></script>
 <script src="sales.js?v=3"></script>
 <script src="poster.js?v=2"></script>
@@ -1196,7 +1196,7 @@ async function start() {
     S.tab = S.me.isAdmin ? "home" : "mine";
     S.cache[S.tab] = res.data;
     render();
-    if (S.me.isAdmin) { load("approvals"); } else if (S.me.canTeam) { load("team"); } try { if (new URLSearchParams(location.search).get("go") === "shift" && S.me.leave && !S.me.isAdmin) { S.seg.lv = "shift"; goTab("leave"); } } catch (e) {}
+    if (S.me.isAdmin) { load("approvals"); } else if (S.me.canTeam) { load("team"); } try { if (new URLSearchParams(location.search).get("go") === "shift" && S.me.leave && !S.me.isAdmin) { S.seg.lv = "shift"; goTab("leave"); } else if (new URLSearchParams(location.search).get("go") === "approve" && (S.me.isAdmin || S.me.canTeam)) { S.seg.lv = "wait"; goTab("leave"); } } catch (e) {}
   } catch (e) { if (e.message !== "stop") fatal("Không kết nối được", "Kiểm tra mạng rồi đóng và mở lại Mini App."); }
 }
 start();
