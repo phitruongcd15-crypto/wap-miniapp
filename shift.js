@@ -254,7 +254,35 @@ async function shSendDecision(ids, decision, note) {
 
 /* ---- Admin: xuất JSON ---- */
 function shViewAdmin() {
-  return '<div class="hd">Đổi ca</div><div class="grp">' + row({ title: "Xuất JSON đơn đổi ca đã duyệt", sub: "Mã NV, ngày, ca cũ, ca mới, người đổi cùng, người duyệt", onclick: "shExport()" }) + '</div>';
+  return '<div class="hd">Đổi ca</div><div class="grp">' + row({ title: "Xuất JSON đơn đổi ca đã duyệt", sub: "Mã NV, ngày, ca cũ, ca mới, người đổi cùng, người duyệt", onclick: "shExport()" }) + '</div>' +
+    '<div class="hd">Gửi file vào nhóm test</div><div class="grp">' +
+    row({ title: "Đăng ký nghỉ (JSON + Excel)", sub: "Để xếp lịch tuần sau, chọn tuần rồi gửi vào nhóm Test bot WAP", onclick: "exOpen('leave')" }) +
+    row({ title: "Đổi ca (JSON + Excel)", sub: "Các đơn đổi ca của một tuần, gửi vào nhóm Test bot WAP", onclick: "exOpen('shift')" }) + '</div>';
+}
+
+/* ---- Admin: gửi JSON + Excel vào nhóm test (action exportSend) ---- */
+const EX = { busy: false, init: null };
+async function exOpen(kind) {
+  tap(); lvWait("Đang lấy danh sách tuần", "Vài giây.");
+  try {
+    if (!EX.init) { const r0 = await api("exportSend", { op: "init" }); if (!r0.ok) { toast(r0.message || "Không lấy được danh sách tuần"); closeLayer(); return; } EX.init = r0.data; }
+    const list = kind === "shift" ? EX.init.shift : EX.init.leave;
+    const def = kind === "shift" ? EX.init.defShift : EX.init.defLeave;
+    const rows = list.map(function (w) {
+      return row({ title: "Tuần " + w.label + (w.week === def ? " (gợi ý)" : ""), sub: "Đã duyệt " + w.approved + " · tổng " + w.total + " đơn", onclick: "exSend('" + kind + "','" + w.week + "')" });
+    }).join("");
+    lvSheet(kind === "shift" ? "Đổi ca: chọn tuần" : "Đăng ký nghỉ: chọn tuần", '<div class="grp">' + rows + '</div><div class="acts" style="padding:0 16px 12px"><button class="btn plain" onclick="closeLayer()">Đóng</button></div>');
+  } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); closeLayer(); }
+}
+async function exSend(kind, week) {
+  if (EX.busy) return; EX.busy = true;
+  tap(); lvWait("Đang gửi file", "Đang tạo JSON và Excel rồi gửi vào nhóm test, mất khoảng 10-20 giây. Bạn không cần bấm lại.");
+  try {
+    const r = await api("exportSend", { kind: kind, week: week });
+    if (r.ok) { haptic("success"); toast("Đã gửi JSON + Excel (" + r.data.count + " dòng đã duyệt) vào nhóm test"); EX.init = null; }
+    else { haptic("error"); toast(r.message || "Không gửi được"); }
+  } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); }
+  EX.busy = false; closeLayer();
 }
 async function shExport() {
   tap(); lvWait("Đang xuất dữ liệu", "Đang lấy các đơn đổi ca đã duyệt.");
