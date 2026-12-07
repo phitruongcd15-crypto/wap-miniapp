@@ -257,7 +257,38 @@ function shViewAdmin() {
   return '<div class="hd">Đổi ca</div><div class="grp">' + row({ title: "Xuất JSON đơn đổi ca đã duyệt", sub: "Mã NV, ngày, ca cũ, ca mới, người đổi cùng, người duyệt", onclick: "shExport()" }) + '</div>' +
     '<div class="hd">Gửi file vào nhóm test</div><div class="grp">' +
     row({ title: "Đăng ký nghỉ (JSON + Excel)", sub: "Để xếp lịch tuần sau, chọn tuần rồi gửi vào nhóm Test bot WAP", onclick: "exOpen('leave')" }) +
-    row({ title: "Đổi ca (JSON + Excel)", sub: "Các đơn đổi ca của một tuần, gửi vào nhóm Test bot WAP", onclick: "exOpen('shift')" }) + '</div>';
+    row({ title: "Đổi ca (JSON + Excel)", sub: "Các đơn đổi ca của một tuần, gửi vào nhóm Test bot WAP", onclick: "exOpen('shift')" }) + '</div>' +
+    '<div class="hd">Nhắc chấm công</div><div class="grp">' +
+    row({ title: "Bật/tắt nhắc từng người", sub: "Tin riêng: trước giờ vào 5 phút, sau giờ về 5 phút", onclick: "ckOpen()" }) + '</div>';
+}
+
+/* ---- Admin: bật/tắt nhắc chấm công từng người (action clockinList, clockinSet) ---- */
+const CK = { list: [], busy: false };
+function ckRender() {
+  const on = CK.list.filter(function (u) { return u.on; }).length;
+  const rows = CK.list.map(function (u) {
+    return row({ title: u.name, sub: (u.hasChat ? "" : "Chưa nhắn riêng với bot"), right: u.on ? "Bật" : "Tắt", tone: u.on ? "" : "red", onclick: "ckToggle('" + u.id + "')" });
+  }).join("");
+  lvSheet("Nhắc chấm công (" + on + "/" + CK.list.length + " người bật)", '<div class="grp">' + rows + '</div><div class="acts" style="padding:0 16px 12px"><button class="btn plain" onclick="closeLayer()">Đóng</button></div>');
+}
+async function ckOpen() {
+  tap(); lvWait("Đang lấy danh sách", "Vài giây.");
+  try {
+    const r = await api("clockinList", {});
+    if (!r.ok) { toast(r.message || "Không lấy được danh sách"); closeLayer(); return; }
+    CK.list = r.data.items; ckRender();
+  } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); closeLayer(); }
+}
+async function ckToggle(id) {
+  if (CK.busy) return;
+  const u = CK.list.filter(function (x) { return x.id === id; })[0]; if (!u) return;
+  CK.busy = true; tap();
+  const want = !u.on;
+  try {
+    const r = await api("clockinSet", { userId: id, on: want });
+    if (r.ok) { u.on = want; haptic("success"); } else { haptic("error"); toast(r.message || "Không đổi được"); }
+  } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); }
+  CK.busy = false; ckRender();
 }
 
 /* ---- Admin: gửi JSON + Excel vào nhóm test (action exportSend) ---- */
