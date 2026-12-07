@@ -1196,7 +1196,7 @@ async function start() {
     S.tab = S.me.isAdmin ? "home" : "mine";
     S.cache[S.tab] = res.data;
     render();
-    if (S.me.isAdmin) { load("approvals"); } else if (S.me.canTeam) { load("team"); }
+    if (S.me.isAdmin) { load("approvals"); } else if (S.me.canTeam) { load("team"); } try { if (new URLSearchParams(location.search).get("go") === "shift" && S.me.leave && !S.me.isAdmin) { S.seg.lv = "shift"; goTab("leave"); } } catch (e) {}
   } catch (e) { if (e.message !== "stop") fatal("Không kết nối được", "Kiểm tra mạng rồi đóng và mở lại Mini App."); }
 }
 start();
