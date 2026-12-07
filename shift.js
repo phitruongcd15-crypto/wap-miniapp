@@ -35,11 +35,11 @@ function shView() {
     }).join("") + '</div>';
   }
   h += '<div class="hd">Tạo đơn đổi ca</div><div class="grp">' +
-    row({ title: "Đi làm muộn hơn", sub: "Vào ca muộn hơn giờ trong lịch", right: "Cân nhắc kỹ", tone: "orange", onclick: "shStart('LATE')" }) +
+    row({ title: "Đổi ca trong ngày", sub: "Chọn ca khác của khối, sớm hơn hoặc muộn hơn", onclick: "shStart('DAY')" }) +
     row({ title: "Xin vắng mặt", sub: "Có lịch làm nhưng xin OFF, phép, bù", right: "Ảnh hưởng vận hành", tone: "red", onclick: "shStart('ABSENT')" }) +
     row({ title: "Đổi ngày của mình", sub: "Hai ngày trong cùng một tuần", onclick: "shStart('SELF')" }) +
     row({ title: "Đổi ca với đồng nghiệp", sub: "Cùng quầy hoặc khối, bạn kia đồng ý trước", onclick: "shStart('SWAP')" }) + '</div>';
-  h += '<div class="ft">Mỗi tuần gửi tối đa ' + d.maxPerWeek + ' đơn đổi ca. Đơn qua cấp duyệt như đăng ký nghỉ.</div>';
+  h += '<div class="ft">Từ đơn thứ 4 trong tuần, đơn sẽ có cảnh báo gửi tới người duyệt. Đơn qua cấp duyệt như đăng ký nghỉ.</div>';
   if (d.mine.length) {
     h += '<div class="hd">Đơn của tôi</div><div class="grp">' + d.mine.map(function (x, i) {
       return row({ title: x.typeLabel + " · " + x.label, sub: x.desc + (x.waiting ? " · chờ " + x.waiting : ""), right: x.statusLabel, tone: SH_ST_TONE[x.status] || "", wrap: true, onclick: "shMine(" + i + ")" });
@@ -51,11 +51,11 @@ function shView() {
 /* ---- Form ---- */
 function shStart(type) {
   tap();
-  SH.f = { type: type, date: "", date2: "", absKind: "", newStart: "", reasonKey: "", reason: "", partnerId: "" };
+  SH.f = { type: type, date: "", date2: "", absKind: "", newStart: "", newShift: "", reasonKey: "", reason: "", partnerId: "" };
   SH.prev = null; SH.prevErr = ""; SH.pool = null;
   shSheet();
 }
-const SH_TITLE = { LATE: "Đi làm muộn hơn", ABSENT: "Xin vắng mặt", SELF: "Đổi ngày của mình", SWAP: "Đổi ca với đồng nghiệp" };
+const SH_TITLE = { DAY: "Đổi ca trong ngày", LATE: "Đi làm muộn hơn", ABSENT: "Xin vắng mặt", SELF: "Đổi ngày của mình", SWAP: "Đổi ca với đồng nghiệp" };
 function shMin(t) { const m = String(t || "").match(/(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; }
 function shHm(x) { return (x < 600 ? "0" : "") + Math.floor(x / 60) + ":" + (x % 60 < 10 ? "0" : "") + (x % 60); }
 function shDay(date) { return SH.d.days.filter(function (x) { return x.date === date; })[0] || null; }
@@ -68,12 +68,17 @@ function shSheet() {
   let h = '';
   if (t === "LATE") h += shBanner("w", "Vào muộn làm thiếu người đầu ca của khối. Cân nhắc kỹ trước khi gửi.");
   if (t === "ABSENT") h += shBanner("r", "Vắng mặt làm giảm người vận hành. Chỉ xin khi thật sự cần.");
-  const need = function (x) { return t === "LATE" || t === "ABSENT" ? x.work : !x.started; };
+  const need = function (x) { return t === "DAY" || t === "LATE" || t === "ABSENT" ? x.work : !x.started; };
   const days = d.days.filter(need);
   h += '<div class="hd">' + (t === "SELF" ? "Ngày muốn đổi đi" : "Ngày và ca hiện tại") + '</div>';
   h += days.length ? shChips(days.map(function (x) { return { k: x.date, t: x.label + " · " + x.shift }; }), f.date, "shPick") : '<div class="ft">Không có ngày nào đổi được.</div>';
   const cur = f.date ? shDay(f.date) : null;
   if (cur) {
+    if (t === "DAY") {
+      const c0 = shMin(cur.shift), lst = ((d.shifts || {})[cur.week] || []).filter(function (s) { return s.trim() !== String(cur.shift).trim(); });
+      h += '<div class="hd">Ca mới (các ca của khối)</div>' + (lst.length ? shChips(lst.map(function (s) { return { k: s, t: shShiftLabel(s, c0) }; }), f.newShift, "shSet_newShift") : '<div class="ft">Khối chưa có ca nào khác để chọn.</div>');
+      h += '<div class="hd">Lý do (bắt buộc)</div>' + shReasonBox("Ví dụ: tăng ca đầu giờ, hỗ trợ nhận hàng");
+    }
     if (t === "LATE") {
       const s0 = shMin(cur.shift);
       h += '<div class="hd">Giờ vào mới</div>' + shChips((cur.started ? [30, 60, 90, 120, 180, 240] : [30, 60, 90, 120]).map(function (m) { return { k: shHm(s0 + m), t: shHm(s0 + m) }; }), f.newStart, "shSet_newStart");
@@ -109,21 +114,29 @@ function shSheet() {
     SH.prev.warns.forEach(function (w) { h += shBanner(w.lv, w.t); });
     h += '<div class="ft" style="text-align:left">' + (SH.prev.waiting ? "Duyệt: " + esc(SH.prev.waiting) + " đồng ý trước, rồi cấp duyệt" : "Đơn đi tới cấp duyệt: giám sát, rồi Admin") + '</div>';
   }
-  const lab = { LATE: "Gửi đơn", ABSENT: "Gửi đơn xin vắng", SELF: "Gửi đơn", SWAP: "Gửi đề nghị" }[t];
+  const lab = { DAY: "Gửi đơn", LATE: "Gửi đơn", ABSENT: "Gửi đơn xin vắng", SELF: "Gửi đơn", SWAP: "Gửi đề nghị" }[t];
   const cls = t === "ABSENT" ? "no" : "pri";
   h += '<div class="acts" style="padding:0 16px 12px"><button class="btn plain" onclick="closeLayer()">Đóng</button><button class="btn ' + cls + '" onclick="shSubmit()"' + (SH.prev && !SH.busy ? "" : " disabled") + '>' + lab + '</button></div>';
   lvSheet(esc(SH_TITLE[t]), h);
+}
+function shShiftLabel(s, curStart) {
+  const m = String(s).match(/\d{1,2}:\d{2}/g) || [];
+  const st = shMin(s);
+  const kind = m.length > 2 ? "Ca gãy" : (st < 780 ? "Ca sáng" : "Ca chiều");
+  const rel = curStart >= 0 && st >= 0 && st !== curStart ? (st < curStart ? " · sớm hơn" : " · muộn hơn") : "";
+  return kind + " " + s + rel;
 }
 function shReasonBox(ph) {
   return '<div class="grp"><textarea class="inp" rows="2" placeholder="' + esc(ph) + '" oninput="SH.f.reason=this.value">' + esc(SH.f.reason || "") + '</textarea></div>';
 }
 function shPick(date) {
-  tap(); const f = SH.f; f.date = date; f.date2 = ""; f.partnerId = ""; f.newStart = ""; f.reasonKey = ""; SH.pool = null; SH.prev = null; SH.prevErr = "";
+  tap(); const f = SH.f; f.date = date; f.date2 = ""; f.partnerId = ""; f.newStart = ""; f.newShift = ""; f.reasonKey = ""; SH.pool = null; SH.prev = null; SH.prevErr = "";
   shSheet();
   if (f.type === "SWAP") shLoadPool(date);
 }
 function shSet(k, v) { tap(); SH.f[k] = v; if (k === "reasonKey" && v !== "other") SH.f.reason = SH.f.reason; shSheet(); shPrev(); }
 function shSet_newStart(v) { shSet("newStart", v); }
+function shSet_newShift(v) { shSet("newShift", v); }
 function shSet_reasonKey(v) { shSet("reasonKey", v); }
 function shSet_absKind(v) { shSet("absKind", v); }
 function shSet_date2(v) { shSet("date2", v); }
@@ -136,6 +149,7 @@ async function shLoadPool(date) {
 }
 function shReady(f) {
   if (!f.date) return false;
+  if (f.type === "DAY") return !!f.newShift;
   if (f.type === "LATE") return !!f.newStart && !!f.reasonKey;
   if (f.type === "ABSENT") return !!f.absKind;
   if (f.type === "SELF") return !!f.date2;
@@ -162,7 +176,8 @@ function shSubmit() {
   const f = SH.f;
   if (String(f.reason || "").trim().length < 3 && !(f.type === "LATE" && f.reasonKey !== "other")) { toast("Hãy ghi lý do"); return; }
   const go = function () { shSend(); };
-  if (SH.prev.warns.some(function (w) { return w.lv === "r" || w.lv === "w"; })) lvConfirm("Đơn có cảnh báo ảnh hưởng vận hành. Vẫn gửi?", go); else go();
+  if (SH.prev.over) lvConfirm("Tuần này bạn đã có " + (SH.prev.nth - 1) + " đơn đổi ca, đây là đơn thứ " + SH.prev.nth + ". Cảnh báo sẽ gửi tới người duyệt. Vẫn gửi?", go);
+  else if (SH.prev.warns.some(function (w) { return w.lv === "r" || w.lv === "w"; })) lvConfirm("Đơn có cảnh báo ảnh hưởng vận hành. Vẫn gửi?", go); else go();
 }
 async function shSend() {
   SH.busy = true;
