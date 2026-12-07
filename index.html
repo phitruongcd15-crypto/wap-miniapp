@@ -123,7 +123,7 @@
 <div id="layer"></div>
 <div id="toast" class="toast"></div>
 <script src="leave.js?v=7"></script>
-<script src="shift.js?v=6"></script>
+<script src="shift.js?v=7"></script>
 <script src="week.js?v=1"></script>
 <script src="sales.js?v=3"></script>
 <script src="poster.js?v=2"></script>
@@ -219,7 +219,7 @@ async function load(tab) {
   try {
     const res = await api(LOADERS[tab], tab === "team" && S.supSel ? { sup: S.supSel } : (tab === "schedule" ? { week: S.schWeek || "" } : (tab === "leave" ? { week: LV.week || "" } : undefined)));
     if (!res.ok) { toast(res.message || "Lỗi tải dữ liệu"); return; }
-    S.cache[tab] = res.data;
+    S.cache[tab] = res.data; rvClean(tab);
     if (S.tab === tab && !S.stack.length) render();
     if (tab === "home" || tab === "team") renderTabs();
   } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); }
@@ -852,7 +852,26 @@ function viewApprovals(list) {
 }
 
 /** Bấm là bỏ thẻ ngay, xử lý chạy sau; lỗi thì báo và tải lại */
+const RVDONE = {};
+function rvClean(tab) {
+  const now = Date.now(); let any = false;
+  Object.keys(RVDONE).forEach(function (k) { if (now - RVDONE[k] > 600000) delete RVDONE[k]; else any = true; });
+  if (!any) return;
+  const c = S.cache, adm = !!(S.me && S.me.isAdmin);
+  if (tab === "approvals" && Array.isArray(c.approvals)) {
+    const n0 = c.approvals.length;
+    c.approvals = c.approvals.filter(function (a) { return !RVDONE[a.id]; });
+    if (c.approvals.length < n0 && adm && c.home && c.home.stats) c.home.stats.pending = c.approvals.length;
+  }
+  if (tab === "home" && adm && Array.isArray(c.approvals) && c.home && c.home.stats) c.home.stats.pending = c.approvals.length;
+  if (tab === "team" && c.team && Array.isArray(c.team.pending)) {
+    const n1 = c.team.pending.length;
+    c.team.pending = c.team.pending.filter(function (a) { return !RVDONE[a.id]; });
+    if (c.team.pending.length < n1 && c.team.stats) c.team.stats.pending = Math.max(0, c.team.stats.pending - (n1 - c.team.pending.length));
+  }
+}
 async function review(kind, id, params) {
+  RVDONE[id] = Date.now();
   const list = S.cache.approvals || []; S.cache.approvals = list.filter(a => a.id !== id); if (S.cache.home) S.cache.home.stats.pending = Math.max(0, S.cache.home.stats.pending - 1);
   if (S.cache.team && S.cache.team.pending) { const n0 = S.cache.team.pending.length; S.cache.team.pending = S.cache.team.pending.filter(a => a.id !== id); if (S.cache.team.pending.length < n0) S.cache.team.stats.pending = Math.max(0, S.cache.team.stats.pending - 1); }
   render();
