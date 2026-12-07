@@ -292,13 +292,13 @@ async function ckToggle(id) {
 }
 
 /* ---- Admin: gửi JSON + Excel vào nhóm test (action exportSend) ---- */
-const EX = { busy: false, init: null };
+const SHX = { busy: false, init: null };
 async function exOpen(kind) {
   tap(); lvWait("Đang lấy danh sách tuần", "Vài giây.");
   try {
-    if (!EX.init) { const r0 = await api("exportSend", { op: "init" }); if (!r0.ok) { toast(r0.message || "Không lấy được danh sách tuần"); closeLayer(); return; } EX.init = r0.data; }
-    const list = kind === "shift" ? EX.init.shift : EX.init.leave;
-    const def = kind === "shift" ? EX.init.defShift : EX.init.defLeave;
+    if (!SHX.init) { const r0 = await api("exportSend", { op: "init" }); if (!r0.ok) { toast(r0.message || "Không lấy được danh sách tuần"); closeLayer(); return; } SHX.init = r0.data; }
+    const list = kind === "shift" ? SHX.init.shift : SHX.init.leave;
+    const def = kind === "shift" ? SHX.init.defShift : SHX.init.defLeave;
     const rows = list.map(function (w) {
       return row({ title: "Tuần " + w.label + (w.week === def ? " (gợi ý)" : ""), sub: "Đã duyệt " + w.approved + " · tổng " + w.total + " đơn", onclick: "exSend('" + kind + "','" + w.week + "')" });
     }).join("");
@@ -306,14 +306,14 @@ async function exOpen(kind) {
   } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); closeLayer(); }
 }
 async function exSend(kind, week) {
-  if (EX.busy) return; EX.busy = true;
+  if (SHX.busy) return; SHX.busy = true;
   tap(); lvWait("Đang gửi file", "Đang tạo JSON và Excel rồi gửi vào nhóm test, mất khoảng 10-20 giây. Bạn không cần bấm lại.");
   try {
     const r = await api("exportSend", { kind: kind, week: week });
-    if (r.ok) { haptic("success"); toast("Đã gửi JSON + Excel (" + r.data.count + " dòng đã duyệt) vào nhóm test"); EX.init = null; }
+    if (r.ok) { haptic("success"); toast("Đã gửi JSON + Excel (" + r.data.count + " dòng đã duyệt) vào nhóm test"); SHX.init = null; }
     else { haptic("error"); toast(r.message || "Không gửi được"); }
   } catch (e) { if (e.message !== "stop") toast("Không kết nối được máy chủ"); }
-  EX.busy = false; closeLayer();
+  SHX.busy = false; closeLayer();
 }
 async function shExport() {
   tap(); lvWait("Đang xuất dữ liệu", "Đang lấy các đơn đổi ca đã duyệt.");
