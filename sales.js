@@ -11,6 +11,7 @@ const SL = { opened: false, t0: 0, tick: null, wide: false, blob: null, name: ""
 function viewSales() { return ""; }
 
 function salesIsAdmin() { return !!(S.me && S.me.isAdmin); }
+function salesCanView() { return !!(S.me && (S.me.isAdmin || (S.me.perms || []).indexOf("viewSales") >= 0)); }
 
 function salesBox() {
   let b = $("salesBox");
@@ -43,7 +44,7 @@ function salesStart() {
 }
 
 function salesOpen() {
-  if (!salesIsAdmin()) return;
+  if (!salesCanView()) return;
   tap();
   const body = $("salesBody");
   if (!body) return;
@@ -90,11 +91,11 @@ window.addEventListener("resize", function () { salesLayout(); });
 
 function salesReload() {
   tap();
-  if (!salesIsAdmin()) return;
+  if (!salesCanView()) return;
   salesOpen();
 }
 
-function salesBack() { goTab("more"); }
+function salesBack() { goTab(S.me && S.me.isAdmin ? "more" : "mine"); }
 
 /* Cửa sổ của trang dashboard (cùng tên miền) để các bước sau đọc dữ liệu trong khung; null nếu chưa mở */
 function salesWin() {
@@ -117,7 +118,7 @@ function salesHook() {
     const A = w.HTMLAnchorElement.prototype, oclick = A.click;
     A.click = function () {
       const href = String(this.href || ""), b = blobs[href];
-      if (this.download && b && /image\/png/.test(b.type || "") ) { salesPhotoSend(b, this.download); return; }
+      if (this.download && b && /image\/png/.test(b.type || "") ) { if (!salesIsAdmin()) { toast("Chỉ Admin dùng được nút tải ảnh"); return; } salesPhotoSend(b, this.download); return; }
       return oclick.apply(this, arguments);
     };
     w.__wapHook = true;
@@ -181,7 +182,7 @@ async function salesShare() {
 
 /* Gọi sau mỗi lần render(): hiện lớp phủ khi đang ở tab Doanh số (Admin), ẩn ở nơi khác. Iframe vẫn giữ nguyên. */
 function salesSync() {
-  const on = salesIsAdmin() && S.tab === "sales" && !S.stack.length;
+  const on = salesCanView() && S.tab === "sales" && !S.stack.length;
   if (!on) { const b = $("salesBox"); if (b) b.style.display = "none"; return; }
   const b = salesBox();
   const tb = document.querySelector(".tabbar");
