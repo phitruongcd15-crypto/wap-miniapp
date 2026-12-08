@@ -95,7 +95,7 @@ function salesReload() {
   salesOpen();
 }
 
-function salesBack() { goTab(S.me && S.me.isAdmin ? "more" : "mine"); }
+function salesBack() { goTab("more"); }
 
 /* Cửa sổ của trang dashboard (cùng tên miền) để các bước sau đọc dữ liệu trong khung; null nếu chưa mở */
 function salesWin() {
