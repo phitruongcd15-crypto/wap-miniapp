@@ -125,7 +125,7 @@
 <script src="leave.js?v=7"></script>
 <script src="shift.js?v=8"></script>
 <script src="week.js?v=1"></script>
-<script src="sales.js?v=3"></script>
+<script src="sales.js?v=4"></script>
 <script src="poster.js?v=2"></script>
 <script>
 /* ====================================================
@@ -194,12 +194,14 @@ const TABS_MGR = [["mine", "Việc của tôi"], ["team", "Việc giao team"], [
 const TABS_STAFF = [["mine", "Việc của tôi"], ["schedule", "Lịch làm việc"]];
 ICONS.schedule = '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>';
 ICONS.leave = '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/>';
+ICONS.sales = '<path d="M5 20V10M12 20V4M19 20v-7"/>';
 ICONS.assign = '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>';
 function renderTabs() {
   if (!S.me) { $("tabs").innerHTML = ""; return; }
   let list = S.me.isAdmin ? TABS : (S.me.canTeam ? TABS_MGR : TABS_STAFF);
   if (!S.me.isAdmin && !canAssign()) list = list.filter(t => t[0] !== "assign");
   if (!S.me.isAdmin && S.me.leave) list = list.concat([["leave", "Đăng ký nghỉ"]]);
+  if (!S.me.isAdmin && (S.me.perms || []).indexOf("viewSales") >= 0) list = list.concat([["sales", "Doanh số"]]);
   const curTab = (S.me.isAdmin && MORE_SUB.indexOf(S.tab) >= 0) ? "more" : S.tab;
   if (!list) { $("tabs").innerHTML = ""; return; }
   const badgeTab = S.me.isAdmin ? "approvals" : "team";
