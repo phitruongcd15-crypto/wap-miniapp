@@ -125,7 +125,7 @@
 <script src="leave.js?v=7"></script>
 <script src="shift.js?v=8"></script>
 <script src="week.js?v=1"></script>
-<script src="sales.js?v=4"></script>
+<script src="sales.js?v=5"></script>
 <script src="poster.js?v=2"></script>
 <script>
 /* ====================================================
@@ -190,6 +190,7 @@ const ICONS = {
 };
 const TABS = [["home", "Tổng quan"], ["approvals", "Chờ duyệt"], ["assign", "Giao việc"], ["team", "Việc giao team"], ["more", "Thêm"]];
 const MORE_SUB = ["projects", "compliance", "mine", "leave", "sales", "poster"];
+const MGR_MORE = ["leave", "sales"];
 const TABS_MGR = [["mine", "Việc của tôi"], ["team", "Việc giao team"], ["assign", "Giao việc"], ["schedule", "Lịch làm việc"]];
 const TABS_STAFF = [["mine", "Việc của tôi"], ["schedule", "Lịch làm việc"]];
 ICONS.schedule = '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>';
@@ -200,9 +201,9 @@ function renderTabs() {
   if (!S.me) { $("tabs").innerHTML = ""; return; }
   let list = S.me.isAdmin ? TABS : (S.me.canTeam ? TABS_MGR : TABS_STAFF);
   if (!S.me.isAdmin && !canAssign()) list = list.filter(t => t[0] !== "assign");
-  if (!S.me.isAdmin && S.me.leave) list = list.concat([["leave", "Đăng ký nghỉ"]]);
-  if (!S.me.isAdmin && (S.me.perms || []).indexOf("viewSales") >= 0) list = list.concat([["sales", "Doanh số"]]);
-  const curTab = (S.me.isAdmin && MORE_SUB.indexOf(S.tab) >= 0) ? "more" : S.tab;
+  if (!S.me.isAdmin && S.me.canTeam) { if (S.me.leave || (S.me.perms || []).indexOf("viewSales") >= 0) list = list.concat([["more", "Thêm"]]); } else if (!S.me.isAdmin && S.me.leave) list = list.concat([["leave", "Đăng ký nghỉ"]]);
+
+  const curTab = ((S.me.isAdmin && MORE_SUB.indexOf(S.tab) >= 0) || (!S.me.isAdmin && S.me.canTeam && MGR_MORE.indexOf(S.tab) >= 0)) ? "more" : S.tab;
   if (!list) { $("tabs").innerHTML = ""; return; }
   const badgeTab = S.me.isAdmin ? "approvals" : "team";
   const pending = S.me.isAdmin ? (S.cache.home ? S.cache.home.stats.pending : 0) : (S.cache.team ? S.cache.team.stats.pending : 0);
@@ -255,7 +256,7 @@ function render() {
   if (!d) { $("app").innerHTML = skeleton(titles[S.tab]); return; }
   const fn = { home: viewHome, approvals: viewApprovals, projects: viewProjects, compliance: viewCompliance, mine: viewMine, team: viewTeam, more: viewMore, schedule: viewSchedule, leave: viewLeave, sales: viewSales, poster: viewPoster }[S.tab];
   let html = fn(d);
-  if (S.me && S.me.isAdmin && MORE_SUB.indexOf(S.tab) >= 0) html = html.replace('<div class="nav">', '<div class="nav" style="justify-content:space-between"><button onclick="goTab(\'more\')">‹ Thêm</button>');
+  if (S.me && ((S.me.isAdmin && MORE_SUB.indexOf(S.tab) >= 0) || (!S.me.isAdmin && S.me.canTeam && MGR_MORE.indexOf(S.tab) >= 0))) html = html.replace('<div class="nav">', '<div class="nav" style="justify-content:space-between"><button onclick="goTab(\'more\')">‹ Thêm</button>');
   $("app").innerHTML = html;
 }
 
@@ -435,7 +436,15 @@ function schPerson(gi, ri) {
   schSheet(esc(r.name), '<div class="grp">' + r.days.map(function (c, di) { return '<div class="blk kv"><span>' + SCH_DAYS[di] + ' ' + schLabelDay(d.week, di) + '</span><span>' + esc(c || "Chưa xếp") + '</span></div>'; }).join("") + '</div>');
 }
 
+function viewMoreMgr() {
+  const canSales = (S.me.perms || []).indexOf("viewSales") >= 0;
+  let h = navBar('<span></span>') + '<div class="lt">Thêm</div><div class="grp">';
+  if (S.me.leave) h += row({ title: "Đăng ký nghỉ", sub: "Xin nghỉ, đổi ca, duyệt đơn của team", onclick: "goTab('leave')" });
+  if (canSales) h += row({ title: "Doanh số", sub: "Dashboard doanh số", onclick: "goTab('sales')" });
+  return h + '</div>';
+}
 function viewMore() {
+  if (S.me && !S.me.isAdmin) return viewMoreMgr();
   const nb = (S.cache.home && S.cache.home.stats && S.cache.home.stats.noBot) || 0;
   return navBar('<span></span>') + '<div class="lt">Thêm</div><div class="subt">Quản trị</div>' +
     '<div class="hd">Công việc</div><div class="grp">' +
