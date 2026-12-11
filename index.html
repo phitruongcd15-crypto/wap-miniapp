@@ -887,10 +887,12 @@ async function review(kind, id, params) {
   if (S.cache.team && S.cache.team.pending) { const n0 = S.cache.team.pending.length; S.cache.team.pending = S.cache.team.pending.filter(a => a.id !== id); if (S.cache.team.pending.length < n0) S.cache.team.stats.pending = Math.max(0, S.cache.team.stats.pending - 1); }
   render();
   try {
-    const res = await api(kind, Object.assign({ taskId: id }, params || {}));
-    if (res.ok) { haptic("success"); toast(res.message || "Đã xong"); }
-    else { haptic("error"); toast(res.message || "Không thực hiện được"); if (S.me.isAdmin) { load("approvals"); load("home"); } else { load("team"); } }
-  } catch (e) { if (e.message !== "stop") { toast("Lỗi kết nối, đang tải lại"); load("approvals"); } }
+    const call = function () { return api(kind, Object.assign({ taskId: id }, params || {})); };
+    let res = await call();
+    for (let n = 0; n < 3 && !res.ok && /đồng bộ|thử lại/i.test(res.message || ""); n++) { await new Promise(function (r) { setTimeout(r, 8000); }); res = await call(); }
+    if (res.ok || /đã được duyệt trước đó/.test(res.message || "")) { haptic("success"); toast(res.ok ? (res.message || "Đã xong") : "Đã duyệt"); }
+    else { delete RVDONE[id]; haptic("error"); toast(res.message || "Không thực hiện được"); if (S.me.isAdmin) { load("approvals"); load("home"); } else { load("team"); } }
+  } catch (e) { delete RVDONE[id]; if (e.message !== "stop") { toast("Lỗi kết nối, đang tải lại"); load("approvals"); } }
 }
 function approve(id) { review("approve", id); }
 function undoReport(id) { review("undo", id); }
